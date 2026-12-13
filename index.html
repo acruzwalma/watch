@@ -316,10 +316,19 @@ const avoided = (m, r) => !!m && m.avoid.size > 0 && traitsOf(r).some(t => m.avo
 // passes made in Quick rate mean "haven't seen it", not "not interested", so they are left out
 const ownSignals = () => ({ passes: Object.entries(S.dismissed).filter(([k]) => !k.startsWith('onb:')).sort((a, b) => b[1] - a[1]).map(([k]) => k),
   saved: Object.fromEntries(Object.entries(S.watchlist).map(([k, x]) => [k, x.level === 'maybe' ? 'maybe' : 'must'])) });
-function why(m, v) {
+// The reason shown on a card. It names a title you rated only when the two really share something
+// (a genre, keyword, cast member, creator or network). A high TMDB score alone is never credited to one of your ratings.
+const LINK = /^m:(genre|kw|cast|maker|net)_/;
+function why(m, v, r) {
   let best = null, bv = 0;
-  m.rated.forEach((x, i) => { if (x.score < m.pm + 0.5) return; const c = m.alpha[i] * [...x.vec].reduce((s, [k, w]) => s + w * (v.get(k) || 0), 0); if (c > bv) { bv = c; best = x; } });
-  return best ? `Because you rated ${best.title} ${best.score}` : 'Well reviewed and close to your taste';
+  m.rated.forEach((x, i) => {
+    if (x.score < m.pm + 0.5 || m.alpha[i] <= 0) return;
+    let d = 0; for (const [k, w] of x.vec) { if (!LINK.test(k)) continue; const y = v.get(k); if (y) d += w * y; }
+    if (d < 0.06) return;                       // too little in common to call it a reason
+    const c = m.alpha[i] * d; if (c > bv) { bv = c; best = x; }
+  });
+  if (best) return `Because you rated ${best.title} ${best.score}`;
+  return r && r.vote_count >= 200 && r.vote_avg >= 7 ? `Highly rated by viewers (TMDB ${r.vote_avg.toFixed(1)}), not much like your ratings so far` : 'A wider pick, not much like your ratings so far';
 }
 const svcSet = () => new Set((S.profile.services || []).flatMap(id => SVC_ALIASES[id] || [id]));
 const onMine = r => { const s = svcSet(); return r.stream.filter(p => s.has(p.id)); };
@@ -452,7 +461,7 @@ function preload(path, size = 'w780') { const u = IMG + size + path; if (!preloa
 function tagsFor(r) {
   const t = [], mine = onMine(r);
   if (mine.length) t.push(`<span class="badge mine">${esc(mine[0].name)}</span>`);
-  if (THEATERS.has(r.key)) t.push('<span class="badge">In theaters</span>');
+  if (THEATERS.has(r.key) && (r.theat === undefined || (r.theat && daysAgo(r.theat) <= 75))) t.push('<span class="badge">In theaters</span>');   // needs a US theatrical date in the last 75 days
   if (SOON.has(r.key)) t.push('<span class="badge">Coming soon</span>');
   if (daysAgo(r.date) <= 120 && daysAgo(r.date) >= 0) t.push('<span class="badge">New</span>');
   if (r.vote_count < 100) t.push('<span class="badge">Lower confidence</span>');
@@ -531,7 +540,7 @@ function makeCard(c) {
       <div class="match">${c.pred.toFixed(1)}<small>for you</small></div>
       <span class="stamp no">PASS</span><span class="stamp yes">MUST WATCH</span><span class="stamp seen">SEEN IT</span><span class="stamp maybe">MAYBE</span>
       <button class="tg" aria-pressed="${!!c.tog}">${c.tog ? '✓ Together' : '+ Together'}</button></div>
-    <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r)))}</div><div class="tags">${tagsFor(r)}</div>
+    <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r), r))}</div><div class="tags">${tagsFor(r)}</div>
       <div class="dirs"><button data-a="no" aria-label="Pass, or swipe left"><i>←</i>Pass</button><button data-a="seen" aria-label="Seen it, or swipe up"><i>↑</i>Seen it</button><button data-a="maybe" aria-label="Maybe, or swipe down"><i>↓</i>Maybe</button><button data-a="yes" class="yes" aria-label="Must watch, or swipe right"><i>→</i>Must watch</button></div>
       <div class="tip">Swipe or tap a direction · tap the poster for details</div></div>`;
   el.querySelectorAll('.dirs button').forEach(b => b.onclick = () => act(b.dataset.a, c));
@@ -612,7 +621,7 @@ function openDetail(r, c) {
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button></div>
    <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
-   ${pred ? `<p><b>${pred.toFixed(1)}</b> predicted for you · ${esc(why(PM, vec(r)))}${r.vote_count ? ` · TMDB ${r.vote_avg.toFixed(1)} (${r.vote_count.toLocaleString()} votes)` : ''}</p>` : ''}
+   ${pred ? `<p><b>${pred.toFixed(1)}</b> predicted for you · ${esc(why(PM, vec(r), r))}${r.vote_count ? ` · TMDB ${r.vote_avg.toFixed(1)} (${r.vote_count.toLocaleString()} votes)` : ''}</p>` : ''}
    <p>${esc(r.overview)}</p>
    ${r.makers.length ? `<p class="muted">${r.media === 'movie' ? 'Directed by' : 'Created by'} ${esc(r.makers.slice(0, 2).join(', '))}</p>` : ''}
    ${r.cast.length ? `<p class="muted">With ${esc(r.cast.slice(0, 5).join(', '))}</p>` : ''}

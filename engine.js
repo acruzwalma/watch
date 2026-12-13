@@ -9,12 +9,13 @@ const Engine = (() => {
     const kw = d.keywords ? (d.keywords.keywords || d.keywords.results || []) : [];
     const cr = d.credits || d.aggregate_credits || {};
     const crew = cr.crew || [];
-    let makers, cert = '';
+    let makers, cert = '', theat = null;   // theat: latest US theatrical (incl. limited) release date, for the In theaters badge
     if (media === 'movie') {
       makers = crew.filter(c => c.job === 'Director').map(c => c.name);
       for (const c of (d.release_dates && d.release_dates.results) || []) {
         if (c.iso_3166_1 !== 'US') continue;
-        const x = c.release_dates.find(x => x.certification); if (x) { cert = x.certification; break; }
+        for (const x of c.release_dates) if ((x.type === 2 || x.type === 3) && x.release_date) { const dd = x.release_date.slice(0, 10); if (!theat || dd > theat) theat = dd; }
+        const x = c.release_dates.find(x => x.certification); if (x) cert = x.certification;
       }
     } else {
       makers = (d.created_by || []).map(c => c.name);
@@ -27,7 +28,7 @@ const Engine = (() => {
     return {
       key: media + '-' + d.id, id: d.id, media, title: d.title || d.name || '', year: date.slice(0, 4), date,
       genres: (d.genres || []).map(g => g.name), keywords: kw.map(k => k.name), cast: (cr.cast || []).slice(0, 8).map(c => c.name),
-      makers, cert, networks: (d.networks || []).map(n => n.name), lang: d.original_language,
+      makers, cert, theat, networks: (d.networks || []).map(n => n.name), lang: d.original_language,
       runtime: d.runtime || (d.episode_run_time || [])[0] || null, vote_avg: d.vote_average || 0, vote_count: d.vote_count || 0,
       popularity: d.popularity || 0, overview: d.overview || '', poster: d.poster_path || null, backdrop: d.backdrop_path || null,
       seasons: d.number_of_seasons || null, status: d.status || '', link: us.link || null,
