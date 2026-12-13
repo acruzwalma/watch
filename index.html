@@ -938,7 +938,7 @@ function renderSetup() {
 }
 
 /* ---------- start ---------- */
-function theme() { const t = (S.profile && S.profile.theme) || 'midnight'; document.documentElement.dataset.theme = t; setIcon(t); document.querySelector('meta[name=theme-color]').content = t === 'rose' ? '#fbf7f2' : '#0b1426'; }
+function theme() { const t = (S.profile && S.profile.theme) || 'midnight'; document.documentElement.dataset.theme = t; setIcon(S.profile ? t : (new URLSearchParams(location.search).get('icon') || t)); document.querySelector('meta[name=theme-color]').content = t === 'rose' ? '#fbf7f2' : '#0b1426'; }
 function hello() { $('hello').textContent = S.profile ? `Hi ${S.profile.name}` : ''; }
 async function boot() {
   BOOTING = true; paintForYou();
