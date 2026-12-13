@@ -6,9 +6,14 @@
 <title>Watch</title>
 <meta name="description" content="Personal movie and TV recommendations with live streaming availability.">
 <meta name="theme-color" content="#0b1426">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json" id="lnkMan">
+<link rel="icon" href="icon-192.png" id="lnkFav">
+<link rel="apple-touch-icon" href="icon-192.png" id="lnkIcon">
+<script>
+// Home Screen icon follows the theme: ?icon=rose in the link, or the theme saved on this device
+function setIcon(t) { const r = t === 'rose', q = id => document.getElementById(id); q('lnkIcon').href = r ? 'icon-rose-192.png' : 'icon-192.png'; q('lnkFav').href = q('lnkIcon').href; q('lnkMan').href = r ? 'manifest-rose.json' : 'manifest.json'; }
+try { const u = new URLSearchParams(location.search).get('icon'); const st = JSON.parse(localStorage.getItem('watch_state') || 'null'); setIcon(u || (st && st.profile && st.profile.theme) || 'midnight'); } catch (e) {}
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -933,7 +938,7 @@ function renderSetup() {
 }
 
 /* ---------- start ---------- */
-function theme() { const t = (S.profile && S.profile.theme) || 'midnight'; document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t === 'rose' ? '#fbf7f2' : '#0b1426'; }
+function theme() { const t = (S.profile && S.profile.theme) || 'midnight'; document.documentElement.dataset.theme = t; setIcon(t); document.querySelector('meta[name=theme-color]').content = t === 'rose' ? '#fbf7f2' : '#0b1426'; }
 function hello() { $('hello').textContent = S.profile ? `Hi ${S.profile.name}` : ''; }
 async function boot() {
   BOOTING = true; paintForYou();
