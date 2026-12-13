@@ -265,14 +265,52 @@ const vec = r => { if (!vcache.has(r.key)) vcache.set(r.key, Engine.vector(r)); 
 
 /* ---------- model ---------- */
 let PM = null, PARTNER = null;
-async function fitPerson(ratings, onProg) {
-  const keys = Object.keys(ratings).filter(k => ratings[k].score);
-  await warm(keys, 30);
-  const rated = []; let i = 0;
-  await Promise.all(keys.map(async k => { const r = await detail(k, 30); i++; onProg && onProg(i, keys.length); if (r) rated.push({ key: k, title: r.title, vec: vec(r), score: ratings[k].score, tmdb: Engine.tmdbScore(r) }); }));
-  rated.sort((a, b) => a.key < b.key ? -1 : 1);
-  const m = Engine.fit(rated); if (m) m.rated = rated; return m;
+// What a swipe is worth next to a 1-10 rating, measured on 1,500 held-out MovieLens users:
+// a pass sits about 1.9 points under a person's own average, a "maybe" 0.4 over, a "must watch" 1.9 over.
+const SWIPE = { pass: -1.9, maybe: 0.4, must: 1.9, weight: 0.5, maxPasses: 250 };
+const isAnime = r => r.genres.includes('Animation') && (r.lang === 'ja' || r.keywords.some(k => /\banime\b/i.test(k)));
+const traitsOf = r => { const t = genresOf(r).map(g => 'g:' + g); if (isAnime(r)) t.push('anime'); return t; };
+// A kind of title (a genre, or anime) is left out once the person has turned it down so consistently
+// that chance is an unlikely explanation, given how often they say yes to everything else.
+function findAvoid(marks) {   // marks: [{r, good}]
+  const all = marks.length, pos = marks.filter(m => m.good).length;
+  if (all < 6 || !pos) return new Set(marks.filter(m => !m.good && isAnime(m.r)).length >= 3 && !marks.some(m => m.good && isAnime(m.r)) ? ['anime'] : []);
+  const q = pos / all, by = new Map();
+  for (const m of marks) for (const t of traitsOf(m.r)) { const c = by.get(t) || [0, 0]; c[m.good ? 0 : 1]++; by.set(t, c); }
+  const out = new Set();
+  for (const [t, [g, b]] of by) {
+    if (t === 'anime' && g === 0 && b >= 3) { out.add(t); continue; }   // anime is love-it-or-leave-it: three no's and no yes is enough
+    if (b < 4) continue; const n = g + b; let tail = 0, c = 1;   // P(this few yeses in n tries) if the trait were like any other
+    for (let k = 0; k <= g; k++) { tail += c * q ** k * (1 - q) ** (n - k); c = c * (n - k) / (k + 1); }
+    if (tail < 0.1) out.add(t);
+  }
+  return out;
 }
+const kcache = new Map();
+function kdot(a, b) { const k = a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key; let v = kcache.get(k); if (v === undefined) { if (kcache.size > 400000) kcache.clear(); v = Engine.dot(a.vec, b.vec); kcache.set(k, v); } return v; }
+// sig: { passes: [keys, newest first], saved: { key: 'must' | 'maybe' } }
+async function fitPerson(ratings, sig = {}) {
+  const keys = Object.keys(ratings).filter(k => ratings[k].score);
+  const saved = sig.saved || {}, passKeys = (sig.passes || []).filter(k => !ratings[k] && !saved[k]).slice(0, SWIPE.maxPasses), saveKeys = Object.keys(saved).filter(k => !ratings[k]);
+  const allKeys = [...keys, ...passKeys, ...saveKeys];
+  await warm(allKeys, 30);
+  const rec = new Map(); await Promise.all(allKeys.map(async k => { const r = await detail(k, 30); if (r) rec.set(k, r); }));
+  const rated = keys.filter(k => rec.has(k)).sort().map(k => { const r = rec.get(k); return { key: k, title: r.title, vec: vec(r), score: ratings[k].score, tmdb: Engine.tmdbScore(r) }; });
+  const imp = [...passKeys.filter(k => rec.has(k)).map(k => ({ key: k, vec: vec(rec.get(k)), off: SWIPE.pass, w: SWIPE.weight })),
+               ...saveKeys.filter(k => rec.has(k)).map(k => ({ key: k, vec: vec(rec.get(k)), off: saved[k] === 'maybe' ? SWIPE.maybe : SWIPE.must, w: SWIPE.weight }))];
+  const m = Engine.fit(rated, imp, kdot); if (!m) return null;
+  m.rated = rated; m.passed = new Set(sig.passes || []); m.saved = saved;
+  const marks = [];
+  for (const x of rated) { if (x.score >= m.pm + 1) marks.push({ r: rec.get(x.key), good: true }); else if (x.score <= m.pm - 1) marks.push({ r: rec.get(x.key), good: false }); }
+  for (const k of passKeys) if (rec.has(k)) marks.push({ r: rec.get(k), good: false });
+  for (const k of saveKeys) if (rec.has(k)) marks.push({ r: rec.get(k), good: true });
+  m.avoid = findAvoid(marks);
+  return m;
+}
+const avoided = (m, r) => !!m && m.avoid.size > 0 && traitsOf(r).some(t => m.avoid.has(t));
+// passes made in Quick rate mean "haven't seen it", not "not interested", so they are left out
+const ownSignals = () => ({ passes: Object.entries(S.dismissed).filter(([k]) => !k.startsWith('onb:')).sort((a, b) => b[1] - a[1]).map(([k]) => k),
+  saved: Object.fromEntries(Object.entries(S.watchlist).map(([k, x]) => [k, x.level === 'maybe' ? 'maybe' : 'must'])) });
 function why(m, v) {
   let best = null, bv = 0;
   m.rated.forEach((x, i) => { if (x.score < m.pm + 0.5) return; const c = m.alpha[i] * [...x.vec].reduce((s, [k, w]) => s + w * (v.get(k) || 0), 0); if (c > bv) { bv = c; best = x; } });
@@ -330,6 +368,7 @@ function hideProg() { $('loading').classList.add('hide'); }
 function passes(r) {
   const f = S.filters;
   if (S.ratings[r.key] || S.dismissed[r.key] || S.watchlist[r.key]) return false;
+  if (avoided(PM, r)) return false;
   if (f.media !== 'all' && r.media !== f.media) return false;
   if (f.services && !onMine(r).length && !THEATERS.has(r.key) && !SOON.has(r.key)) return false;
   if (!MOODS[f.mood][1](r)) return false;
@@ -540,13 +579,13 @@ function commit(a, c) {
   if (el) { el.classList.remove('drag'); el.classList.add('out'); const stamp = el.querySelector('.stamp.' + a); if (stamp) stamp.style.opacity = 1; el.style.transform = FLY[a]; el.style.opacity = 0; setTimeout(() => el.remove(), 320); }
   lockUntil = performance.now() + 160;
   if (QUEUE.length < 6) rank();
-  syncDeck(); save();
+  syncDeck(); save(); markDirty();
   if (a === 'yes' || a === 'maybe') toast((a === 'yes' ? 'Saved as must watch' : 'Saved as maybe') + (c.tog ? ' · together' : ''));
 }
 function undo() {
   if (!LAST) return; const { c, a } = LAST, k = c.r.key; LAST = null;
-  delete S.watchlist[k]; delete S.together[k]; delete S.dismissed[k];
-  if (a === 'seen') { delete S.ratings[k]; markDirty(); }
+  delete S.watchlist[k]; delete S.together[k]; delete S.dismissed[k]; markDirty();
+  if (a === 'seen') delete S.ratings[k];
   const l = S.log.find(x => x.key === k); if (l) { delete l.action; delete l.acted; delete l.actual; delete l.actualAt; }
   QUEUE = QUEUE.filter(x => x.r.key !== k); QUEUE.unshift(c); save(); syncDeck(true); toast('Undone');
 }
@@ -624,7 +663,7 @@ let DIRTY = false, dirtyT = 0, training = false;
 function markDirty() { DIRTY = true; clearTimeout(dirtyT); if (VIEW !== 'rate') dirtyT = setTimeout(retrainNow, 1500); }
 async function retrainNow() {
   if (training) return; training = true; DIRTY = false; clearTimeout(dirtyT);
-  try { PM = await fitPerson(S.ratings); rank(); paintForYou(); }
+  try { PM = await fitPerson(S.ratings, ownSignals()); rank(); paintForYou(); }
   finally { training = false; if (DIRTY) markDirty(); }
 }
 const retrain = markDirty;
@@ -670,15 +709,34 @@ async function renderTogether() {
   v.innerHTML = `<div class="sec"><h2>Our list</h2><span class="muted">${ks.length} saved</span></div>
     ${ks.length ? `<div class="grid">${ks.map(k => tile(k, S.together[k])).join('')}</div>` : '<p class="muted">Tap "+ Together" on a suggestion before you save it, and it lands here for the two of you.</p>'}
     <div class="sec"><h2>Picks for both of you</h2></div>
-    ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it.</p><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
+    ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it; anything either of you passed on is left out.</p><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
       : `<p class="muted">Import your partner's taste code in Settings to get picks you'd both enjoy.</p><button class="btn ghost" id="goSet">Open Settings</button>`}`;
   bindTiles(v); if ($('goSet')) $('goSet').onclick = () => go('settings');
   if (!partner || !PM) return;
-  if (!PARTNER || PARTNER.code !== partner.code) { const m = await fitPerson(partner.ratings); PARTNER = m && Object.assign(m, { code: partner.code }); }
+  if (!PARTNER || PARTNER.code !== partner.code) { const m = await fitPerson(partner.ratings, { passes: partner.passes || [], saved: partner.saved || {} }); PARTNER = m && Object.assign(m, { code: partner.code }); }
+  if (VIEW !== 'together' || !$('joint')) return;
   if (!PARTNER) { $('joint').innerHTML = '<div class="empty">Could not read that taste code.</div>'; return; }
-  const cands = POOL.filter(r => !S.ratings[r.key] && !partner.ratings[r.key] && !S.dismissed[r.key] && (onMine(r).length || THEATERS.has(r.key)))
-    .map(r => { const v = vec(r), a = Engine.predict(PM, v), b = Engine.predict(PARTNER, v); return { r, a, b, pred: Math.min(a, b) }; }).sort((x, y) => y.pred - x.pred);
-  const top = mmr(cands, c => c.pred, 25);
+  // candidates: live titles on your services, plus anything either of you saved
+  const extra = [...new Set([...Object.keys(S.watchlist), ...Object.keys(PARTNER.saved)])].filter(k => !mem.has(k));
+  await warm(extra, 3); await Promise.all(extra.map(k => detail(k)));
+  if (VIEW !== 'together' || !$('joint')) return;
+  const recs = new Map(POOL.map(r => [r.key, r]));
+  for (const k of [...Object.keys(S.watchlist), ...Object.keys(PARTNER.saved)]) if (mem.has(k)) recs.set(k, mem.get(k));
+  // Each person's score is measured against their own scale (how far above their own average), so a tough
+  // rater and a generous one count equally. A title either of you saved gets credit for that.
+  const z = (m, r, lvl) => { const x = (Engine.predict(m, vec(r)) - m.pm) / m.sd; return lvl === 'must' ? Math.max(x, 1.2) : lvl === 'maybe' ? Math.max(x, 0.5) : x; };
+  const mine = k => S.watchlist[k] ? (S.watchlist[k].level === 'maybe' ? 'maybe' : 'must') : null;
+  const cands = [...recs.values()].filter(r => {
+    const k = r.key;
+    if (S.ratings[k] || partner.ratings[k]) return false;                       // one of you has seen it
+    if (S.dismissed[k] || PARTNER.passed.has(k)) return false;                  // one of you passed on it
+    if (avoided(PM, r) || avoided(PARTNER, r)) return false;                    // a kind of title one of you keeps turning down
+    if (S.watchlist[k] || PARTNER.saved[k]) return true;
+    return r.vote_count >= 200 && (onMine(r).length || THEATERS.has(k));           // little-known titles score 'average' for everyone, which says nothing
+  }).map(r => { const a = Engine.predict(PM, vec(r)), b = Engine.predict(PARTNER, vec(r)), za = z(PM, r, mine(r.key)), zb = z(PARTNER, r, PARTNER.saved[r.key]);
+    return { r, a, b, fit: Math.min(za, zb) + 0.2 * Math.abs(za - zb), pred: (a + b) / 2 }; })   // the less keen person decides; the keener one breaks ties
+    .sort((x, y) => y.fit - x.fit);
+  const top = mmr(cands, c => c.fit, 25);
   $('joint').innerHTML = top.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">You ${c.a.toFixed(1)} · ${esc(partner.name)} ${c.b.toFixed(1)}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('') || '<div class="empty">No joint picks yet.</div>';
   $('joint').querySelectorAll('.rrow').forEach(b => b.onclick = () => openKey(b.dataset.k));
 }
@@ -805,7 +863,7 @@ function download(name, obj) {
   const blob = new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-const tasteCode = () => btoa(unescape(encodeURIComponent(JSON.stringify({ n: S.profile.name, r: Object.fromEntries(Object.entries(S.ratings).filter(([, x]) => x.score).map(([k, x]) => [k, x.score])) }))));
+const tasteCode = () => { const sg = ownSignals(); return btoa(unescape(encodeURIComponent(JSON.stringify({ n: S.profile.name, r: Object.fromEntries(Object.entries(S.ratings).filter(([, x]) => x.score).map(([k, x]) => [k, x.score])), p: sg.passes.slice(0, 200), w: Object.fromEntries(Object.entries(sg.saved).map(([k, l]) => [k, l === 'maybe' ? 'y' : 'm'])) })))); };
 function renderSettings() {
   const v = $('v-settings'), p = S.profile;
   v.innerHTML = `<label class="field"><span>Name</span><input id="sN" value="${esc(p.name)}"></label>
@@ -832,7 +890,7 @@ function renderSettings() {
   $('imp').onclick = () => $('impF').click();
   $('impF').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.token) try { localStorage.setItem('watch_token', d.token); } catch (err) {} const n = mergeImport(d); save(); retrain(); toast(`Imported ${n} ratings${d.queue ? ` and ${d.queue.length} titles to rate` : ''}`); } catch (err) { toast('That file could not be read.'); } };
   $('cpy').onclick = async () => { try { await navigator.clipboard.writeText(tasteCode()); toast('Taste code copied'); } catch (e) { $('pc').value = tasteCode(); toast('Copy it from the box below'); } };
-  $('pcSave').onclick = () => { try { const d = JSON.parse(decodeURIComponent(escape(atob($('pc').value.trim())))); S.partner = { name: d.n || 'Partner', ratings: Object.fromEntries(Object.entries(d.r).map(([k, s]) => [k, { score: s }])), code: $('pc').value.trim().slice(0, 40) }; PARTNER = null; save(); toast(`Using ${S.partner.name}'s taste`); renderSettings(); } catch (e) { toast('That code could not be read.'); } };
+  $('pcSave').onclick = () => { try { const d = JSON.parse(decodeURIComponent(escape(atob($('pc').value.trim())))); const raw = $('pc').value.trim(); S.partner = { name: d.n || 'Partner', ratings: Object.fromEntries(Object.entries(d.r).map(([k, s]) => [k, { score: s }])), passes: Array.isArray(d.p) ? d.p : [], saved: Object.fromEntries(Object.entries(d.w || {}).map(([k, l]) => [k, l === 'y' ? 'maybe' : 'must'])), code: raw.length + ':' + raw.slice(-40) }; PARTNER = null; save(); toast(`Using ${S.partner.name}'s taste`); renderSettings(); } catch (e) { toast('That code could not be read.'); } };
   if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderSettings(); };
   $('tkSave').onclick = () => { try { localStorage.setItem('watch_token', $('tk').value.trim()); } catch (e) {} toast('Token saved'); };
   $('refresh').onclick = async () => { go('foryou'); await buildPool(true); rank(); renderForYou(); };
@@ -880,7 +938,7 @@ function hello() { $('hello').textContent = S.profile ? `Hi ${S.profile.name}` :
 async function boot() {
   BOOTING = true; paintForYou();
   try {
-    PM = await fitPerson(S.ratings); DIRTY = false; rank(); paintForYou();
+    PM = await fitPerson(S.ratings, ownSignals()); DIRTY = false; rank(); paintForYou();
     await buildPool(false); rank();
   } finally { BOOTING = false; paintForYou(); if (VIEW === 'together') renderTogether(); }
 }

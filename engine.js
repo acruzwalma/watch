@@ -88,23 +88,27 @@ const Engine = (() => {
   }
 
   // ratings: [{vec, score}] -> person model
-  function fit(rated) {
-    const n = rated.length; if (!n) return null;
+  // rated: [{vec, score, tmdb}] explicit 1-10 ratings.
+  // implicit: [{vec, off, w}] swipes, each worth `off` points relative to the person's average, at weight w (< 1 = softer than a rating).
+  function fit(rated, implicit, kfn) {
+    implicit = implicit || []; const n = rated.length; if (!n) return null;
     const ys = rated.map(r => r.score), pm = ys.reduce((a, b) => a + b, 0) / n;
-    const K = rated.map((a, i) => rated.map((b, j) => j < i ? 0 : dot(a.vec, b.vec)));
-    for (let i = 0; i < n; i++) { for (let j = 0; j < i; j++) K[i][j] = K[j][i]; K[i][i] += M.lam; }
-    const alpha = solve(K, ys.map(y => y - pm));
+    const sd = Math.max(0.8, Math.sqrt(ys.reduce((a, y) => a + (y - pm) ** 2, 0) / n));
+    const all = rated.concat(implicit), N = all.length, kd = kfn || ((a, b) => dot(a.vec, b.vec));
+    const K = all.map((a, i) => all.map((b, j) => j < i ? 0 : kd(a, b)));
+    for (let i = 0; i < N; i++) { for (let j = 0; j < i; j++) K[i][j] = K[j][i]; K[i][i] += i < n ? M.lam : M.lam / all[i].w; }
+    const alpha = solve(K, all.map((x, i) => i < n ? x.score - pm : x.off));
     // popularity baseline for proof 4: person's linear fit on TMDB score
     const xs = rated.map(r => r.tmdb), mx = xs.reduce((a, b) => a + b, 0) / n;
     let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - pm); sxx += (xs[i] - mx) ** 2; }
     const slope = sxx ? sxy / sxx : 0;
     const w = new Map();   // the fitted weights folded into one vector, so a prediction is a single dot product
-    rated.forEach((r, i) => { for (const [k, x] of r.vec) w.set(k, (w.get(k) || 0) + alpha[i] * x); });
-    return { pm, alpha, w, vecs: rated.map(r => r.vec), base: s => pm + slope * (s - mx), n };
+    all.forEach((r, i) => { for (const [k, x] of r.vec) w.set(k, (w.get(k) || 0) + alpha[i] * x); });
+    return { pm, sd, alpha, w, vecs: all.map(r => r.vec), base: s => pm + slope * (s - mx), n };
   }
   const clip = x => Math.max(1, Math.min(10, x));
   const predict = (pmod, v) => clip(pmod.pm + dot(pmod.w, v));
 
-  return { load: m => { M = m; }, record, vector, fit, predict, cos, simMeta, tmdbScore: r => tmdbScore(r), clip };
+  return { load: m => { M = m; }, record, vector, fit, predict, dot, cos, simMeta, tmdbScore: r => tmdbScore(r), clip };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
