@@ -195,8 +195,8 @@ html[data-theme=rose] .tile .sc{color:var(--acc)}
 {
 /* ---------- constants ---------- */
 const IMG = 'https://image.tmdb.org/t/p/';
-const SERVICES = [[8,'Netflix'],[1899,'HBO Max'],[15,'Hulu'],[337,'Disney+'],[9,'Prime Video'],[350,'Apple TV'],[386,'Peacock'],[531,'Paramount+']];
-const SVC_ALIASES = {9:[9,119,2100], 1899:[1899,384], 350:[350,2]};  // TMDB sometimes uses older ids for the same service
+const SERVICES = [[8,'Netflix'],[1899,'HBO Max'],[15,'Hulu'],[337,'Disney+'],[9,'Prime Video'],[350,'Apple TV'],[386,'Peacock'],[531,'Paramount+'],[283,'Crunchyroll']];
+const SVC_ALIASES = {8:[8,1796], 9:[9,119,2100], 1899:[1899,384], 350:[350,2]};  // TMDB sometimes uses older ids for the same service
 const MOODS = {
   any: ['Any mood', () => true],
   light: ['Light', r => r.genres.some(g => /Comedy|Animation|Family|Romance|Music/.test(g)) && !r.genres.some(g => /Horror|War|Crime|Thriller/.test(g))],
@@ -382,7 +382,7 @@ function logAction(key, a) { const x = S.log.find(x => x.key === key); if (x && 
 
 /* ---------- views ---------- */
 const TITLES = { foryou: 'For you', watchlist: 'Watchlist', together: 'Together', library: 'Watched', settings: 'Settings', rate: 'Rate & search', setup: 'Welcome' };
-let VIEW = 'foryou', FULL = true;   // FULL: the swipe deck fills the screen; the Home button brings the tabs back
+let VIEW = 'foryou', FULL = true, poolStale = false;   // FULL: the swipe deck fills the screen; the Home button brings the tabs back
 function go(v, fromTab) {
   if (v === 'foryou' && fromTab) FULL = true;
   VIEW = v;
@@ -392,6 +392,7 @@ function go(v, fromTab) {
   $('ttl').textContent = TITLES[v]; $('searchBtn').classList.toggle('hide', v === 'setup');
   document.querySelector('nav.tabs').classList.toggle('hide', v === 'setup');
   if (v !== 'rate' && v !== 'setup' && DIRTY) retrainNow();
+  if (v === 'foryou' && poolStale && S.profile) { poolStale = false; buildPool(true).then(() => { rank(); paintForYou(); }); }   // services changed: fetch fresh titles
   ({ foryou: renderForYou, watchlist: renderWatchlist, together: renderTogether, library: renderLibrary, settings: renderSettings, rate: renderRate, setup: renderSetup })[v]();
   window.scrollTo(0, 0);
 }
@@ -633,6 +634,20 @@ function refresh() { ({ foryou: paintForYou, watchlist: renderWatchlist, togethe
 function tile(k, x, extra = '') { return `<button class="tile" data-k="${esc(k)}">${x.poster ? `<img src="${IMG}w342${esc(x.poster)}" alt="" loading="lazy">` : `<div class="ph">${esc(x.title)}</div>`}<span class="b"><b>${esc(x.title)}</b><span class="s">${esc([x.year, x.media === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · '))}</span>${extra}</span></button>`; }
 async function openKey(k) { const r = await detail(k); if (r) openDetail(r); else toast('Could not load that title.'); }
 function bindTiles(root) { root.querySelectorAll('.tile').forEach(b => b.onclick = () => openKey(b.dataset.k)); }
+// Genres: TV and movies name a few differently on TMDB, so fold them into one set
+const GENRE_MAP = { 'Action & Adventure': ['Action', 'Adventure'], 'Sci-Fi & Fantasy': ['Science Fiction', 'Fantasy'], 'War & Politics': ['War'] };
+const genresOf = r => r ? [...new Set(r.genres.flatMap(g => GENRE_MAP[g] || [g]))] : [];
+const inGenre = (o, g) => g === 'all' || genresOf(o.r).includes(g);
+function genreChips(rows, cur) {
+  const n = new Map(); rows.forEach(o => genresOf(o.r).forEach(g => n.set(g, (n.get(g) || 0) + 1)));
+  const gs = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return `<div class="chips" role="group" aria-label="Filter by genre"><button class="chip" data-g="all" aria-pressed="${cur === 'all'}">All genres</button>${gs.map(([g, c]) => `<button class="chip" data-g="${esc(g)}" aria-pressed="${cur === g}">${esc(g)} · ${c}</button>`).join('')}</div>`;
+}
+function bindGenre(v, set) {
+  v.querySelectorAll('[data-g]').forEach(b => b.onclick = () => set(b.dataset.g));
+  const on = v.querySelector('.chips [aria-pressed=true]'); if (on && on.dataset.g !== 'all') on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+let WLG = 'all', LIBG = 'all', LIBSORT = 'high';
 async function renderWatchlist() {
   const v = $('v-watchlist'), ks = Object.keys(S.watchlist);
   if (!ks.length) { v.innerHTML = '<div class="empty">Nothing saved yet. Swipe right on a suggestion for must watch, or down for maybe.</div>'; return; }
@@ -640,12 +655,14 @@ async function renderWatchlist() {
   await warm(ks, 3);
   const recs = await Promise.all(ks.map(k => detail(k)));
   if (VIEW !== 'watchlist') return;
-  const rows = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x);
+  const all = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x);
+  if (!all.some(o => inGenre(o, WLG))) WLG = 'all';
+  const rows = all.filter(o => inGenre(o, WLG));
   const by = (a, b) => (b.pred ?? -1) - (a.pred ?? -1) || (b.x.t || 0) - (a.x.t || 0);
   const where = r => { const m = onMine(r); return m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; };
   const sect = (title, list) => list.length ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div><div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
-  v.innerHTML = `<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
-  bindTiles(v);
+  v.innerHTML = `${genreChips(all, WLG)}<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
+  bindTiles(v); bindGenre(v, g => { WLG = g; renderWatchlist(); });
 }
 async function renderTogether() {
   const v = $('v-together'), ks = Object.keys(S.together);
@@ -665,15 +682,28 @@ async function renderTogether() {
   $('joint').innerHTML = top.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">You ${c.a.toFixed(1)} · ${esc(partner.name)} ${c.b.toFixed(1)}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('') || '<div class="empty">No joint picks yet.</div>';
   $('joint').querySelectorAll('.rrow').forEach(b => b.onclick = () => openKey(b.dataset.k));
 }
-function renderLibrary() {
-  const v = $('v-library'), ks = Object.keys(S.ratings).filter(k => S.ratings[k].score).sort((a, b) => (S.ratings[b].rated || 0) - (S.ratings[a].rated || 0));
-  const wip = ks.filter(k => S.ratings[k].progress);
-  v.innerHTML = `${wip.length ? `<div class="sec"><h2>In progress</h2></div><div class="grid">${wip.map(k => tile(k, S.ratings[k], `<span class="s">On S${esc(S.ratings[k].progress.s || '?')} E${esc(S.ratings[k].progress.e || '?')}</span>`)).join('')}</div>` : ''}
-    <div class="sec"><h2>Rated</h2><span class="muted">${ks.length} titles</span></div>
-    ${ks.length ? `<div class="grid">${ks.map(k => tile(k, S.ratings[k], `<span class="sc">${S.ratings[k].score}/10</span>`)).join('')}</div>` : '<div class="empty">Nothing rated yet.</div>'}
+async function renderLibrary() {
+  const v = $('v-library'), ks = Object.keys(S.ratings).filter(k => S.ratings[k].score);
+  if (!ks.length) { v.innerHTML = '<div class="empty">Nothing rated yet.</div><div class="row2"><button class="btn" id="moreRate">Rate some titles</button></div>'; $('moreRate').onclick = () => go('rate'); return; }
+  if (!v.querySelector('.grid')) v.innerHTML = '<p class="muted">Loading…</p>';
+  await warm(ks, 30);
+  const recs = await Promise.all(ks.map(k => detail(k, 30)));
+  if (VIEW !== 'library') return;
+  const all = ks.map((k, i) => ({ k, x: S.ratings[k], r: recs[i] }));
+  if (!all.some(o => inGenre(o, LIBG))) LIBG = 'all';
+  const recent = (a, b) => (b.x.rated || 0) - (a.x.rated || 0);
+  const by = { high: (a, b) => b.x.score - a.x.score || recent(a, b), low: (a, b) => a.x.score - b.x.score || recent(a, b), recent }[LIBSORT];
+  const rows = all.filter(o => inGenre(o, LIBG)).sort(by), wip = rows.filter(o => o.x.progress);
+  v.innerHTML = `${genreChips(all, LIBG)}
+    ${wip.length ? `<div class="sec"><h2>In progress</h2></div><div class="grid">${wip.map(o => tile(o.k, o.x, `<span class="s">On S${esc(o.x.progress.s || '?')} E${esc(o.x.progress.e || '?')}</span>`)).join('')}</div>` : ''}
+    <div class="sec"><h2>Rated <span class="muted" style="font:400 15px var(--bf)">${rows.length}</span></h2>
+      <select class="chip" id="libSort" aria-label="Sort by"><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="recent">Recently rated</option></select></div>
+    <div class="grid">${rows.map(o => tile(o.k, o.x, `<span class="sc">${o.x.score}/10</span>`)).join('')}</div>
     <div class="row2"><button class="btn" id="moreRate">Rate more titles</button></div>`;
+  $('libSort').value = LIBSORT; $('libSort').onchange = e => { LIBSORT = e.target.value; renderLibrary(); };
   v.querySelectorAll('.tile').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) rateSheet(r, renderLibrary); });
   $('moreRate').onclick = () => go('rate');
+  bindGenre(v, g => { LIBG = g; renderLibrary(); });
 }
 
 /* ---------- Rate & search (also first-run onboarding) ---------- */
@@ -797,7 +827,7 @@ function renderSettings() {
     <div class="row2"><button class="btn ghost" id="reset" style="color:var(--bad)">Erase everything on this phone</button></div>`;
   $('sN').onchange = e => { p.name = e.target.value.trim() || p.name; save(); hello(); };
   v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { p.theme = b.dataset.t; save(); theme(); renderSettings(); });
-  v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; save(); renderSettings(); idb.set('pool', null); });
+  v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; save(); renderSettings(); idb.set('pool', null); poolStale = true; });
   $('exp').onclick = () => download(`watch-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { app: 'watch', version: 1, exported: new Date().toISOString(), profile: { name: p.name, theme: p.theme, services: p.services }, ratings: S.ratings, watchlist: S.watchlist, together: S.together, dismissed: S.dismissed, log: S.log });
   $('imp').onclick = () => $('impF').click();
   $('impF').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.token) try { localStorage.setItem('watch_token', d.token); } catch (err) {} const n = mergeImport(d); save(); retrain(); toast(`Imported ${n} ratings${d.queue ? ` and ${d.queue.length} titles to rate` : ''}`); } catch (err) { toast('That file could not be read.'); } };
