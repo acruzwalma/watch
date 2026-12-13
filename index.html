@@ -20,7 +20,7 @@ html[data-theme=rose]{color-scheme:light;--bg:#fbf7f2;--bg2:#f4ece3;--card:#fff;
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--bf);overflow-x:clip;min-height:100vh}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 h1,h2,h3{font-family:var(--hf);font-weight:var(--hw);line-height:1.05;margin:0}
 img{display:block}
@@ -67,30 +67,53 @@ select.chip{appearance:none;padding-right:14px}
 </header>
 
 <style>
-.deck{position:relative;height:clamp(360px,calc(100svh - 330px),700px);margin-top:4px}
-.card{position:absolute;inset:0;border-radius:var(--r);overflow:hidden;background:var(--card);box-shadow:var(--shadow);touch-action:none;user-select:none;transition:transform .3s,opacity .3s;will-change:transform}
-.card img.p{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.card .noimg{width:100%;height:100%;display:grid;place-items:center;padding:30px;text-align:center;font:var(--hw) 34px/1.1 var(--hf);background:var(--bg2)}
-.card .shade{position:absolute;inset:auto 0 0 0;padding:90px 20px 20px;background:linear-gradient(transparent,rgba(5,9,18,.92) 45%);color:#f4f2ec}
-html[data-theme=rose] .card .shade{background:linear-gradient(transparent,rgba(59,42,42,.9) 45%)}
-.card h2{font-size:clamp(30px,8vw,46px);color:#fff}
-.card .sub{font-size:14px;opacity:.85;margin-top:4px}
-.card .why{font-size:15px;margin-top:8px;opacity:.95}
-.card .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.card .tags .badge{background:rgba(255,255,255,.16);color:#fff}
-.card .tags .badge.mine{background:var(--acc);color:var(--on)}
-.card .match{position:absolute;top:16px;right:16px;background:var(--acc);color:var(--on);border-radius:16px;padding:8px 12px;text-align:center;font-weight:800;line-height:1.1;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.deckwrap{position:relative}
+.deck{position:relative;height:clamp(420px,calc(100svh - 215px),780px);margin-top:2px}
+.deckmsg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:30px;color:var(--mute)}
+.card{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;border-radius:var(--r);overflow:hidden;background:var(--card);box-shadow:var(--shadow);touch-action:none;user-select:none;-webkit-user-select:none;transform:translate3d(0,0,0);transition:transform .26s cubic-bezier(.2,.8,.2,1),opacity .26s}
+.card.under{z-index:1;box-shadow:none;pointer-events:none}
+.card.drag{transition:none;will-change:transform}
+.card.out{z-index:3;pointer-events:none}
+.card.pop{animation:pop .22s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.94)}}
+.card .art{position:relative;flex:1;min-height:0;background:var(--bg2)}
+.card .art img{width:100%;height:100%;object-fit:cover;object-position:50% 10%;pointer-events:none;-webkit-user-drag:none}
+.card .art::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:70px;background:linear-gradient(transparent,var(--card));pointer-events:none}
+.card .noimg{width:100%;height:100%;display:grid;place-items:center;padding:30px;text-align:center;font:var(--hw) 30px/1.1 var(--hf)}
+.card .info{padding:2px 18px 14px;background:var(--card)}
+.card h2{font-size:clamp(26px,7vw,38px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .sub{font-size:14px;color:var(--mute);margin-top:4px}
+.card .why{font-size:15px;margin-top:6px}
+.card .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.card .match{position:absolute;top:14px;right:14px;z-index:1;background:var(--acc);color:var(--on);border-radius:16px;padding:8px 12px;text-align:center;font-weight:800;line-height:1.1;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .card .match small{display:block;font-size:11px;font-weight:600;opacity:.9}
-.stamp{position:absolute;top:28px;padding:6px 14px;border:3px solid;border-radius:12px;font:800 22px/1 var(--bf);opacity:0;transform:rotate(-12deg)}
-.stamp.yes{left:20px;color:var(--acc2);border-color:var(--acc2)}
-.stamp.no{right:20px;color:#ff8b7a;border-color:#ff8b7a;transform:rotate(12deg)}
-.stamp.seen{left:50%;top:40%;transform:translateX(-50%);color:#fff;border-color:#fff}
-.actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
-.act{min-height:60px;border-radius:18px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:600;gap:2px;color:var(--mute)}
-.act svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2}
-.act.love svg{stroke:var(--acc2)}
-html[data-theme=rose] .act.love svg{stroke:var(--acc)}
-.legend{text-align:center;color:var(--mute);font-size:13px;margin-top:10px}
+.stamp{position:absolute;z-index:1;padding:8px 16px;border:3px solid #fff;border-radius:12px;font:800 22px/1 var(--bf);color:#fff;background:rgba(6,10,20,.55);opacity:0;pointer-events:none;white-space:nowrap}
+.stamp.yes{left:18px;top:30%;transform:rotate(-12deg);border-color:var(--acc2)}
+.stamp.no{right:18px;top:30%;transform:rotate(12deg);border-color:#ff8b7a}
+.stamp.seen{left:50%;top:46%;transform:translateX(-50%)}
+.stamp.maybe{left:50%;top:22%;transform:translateX(-50%)}
+.tg{position:absolute;left:14px;bottom:16px;z-index:1;min-height:44px;padding:0 14px;border-radius:999px;background:rgba(6,10,20,.66);color:#fff;font-size:14px;font-weight:600}
+.tg[aria-pressed=true]{background:var(--acc);color:var(--on)}
+.dirs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr);gap:8px;margin-top:12px;white-space:nowrap}
+.dirs button{min-height:54px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);display:grid;place-items:center;align-content:center;font-size:13px;font-weight:600;line-height:1.2;transition:transform .08s}
+.dirs button i{font-style:normal;font-size:20px;line-height:1}
+.dirs button.yes{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.dirs button:active{transform:scale(.94)}
+.card .tip{font-size:13px;color:var(--mute);text-align:center;margin-top:8px}
+.card.q{position:relative;inset:auto;height:clamp(300px,calc(100svh - 470px),560px);touch-action:pan-y;transition:none}
+.deckui{position:absolute;top:12px;left:12px;z-index:6;display:flex;gap:8px}
+.pill{min-height:44px;padding:0 14px;border-radius:999px;background:rgba(6,10,20,.66);color:#fff;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.pill svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
+body.full{overflow:hidden}
+body.full .top,body.full nav.tabs,body.full #filters{display:none}
+body.full #v-foryou{padding:0;max-width:none}
+body.full .deck{position:fixed;inset:0;height:auto;margin:0;z-index:4;background:var(--bg)}
+body.full .card{border-radius:0;box-shadow:none;max-width:560px;margin:0 auto}
+body.full .card .info{padding-bottom:calc(12px + var(--safe-b))}
+body.full .card .match{top:calc(12px + var(--safe-t))}
+body.full .deckui{position:fixed;top:calc(12px + var(--safe-t));left:14px}
+body.full #loading{position:fixed;top:calc(64px + var(--safe-t));left:18px;right:18px;z-index:7}
+body.full .toast{bottom:auto;top:calc(66px + var(--safe-t))}
 .empty{padding:40px 10px;text-align:center;color:var(--mute)}
 .progress{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin:16px 0 8px}
 .progress div{height:100%;background:var(--acc2);width:0;transition:width .3s}
@@ -106,15 +129,12 @@ html[data-theme=rose] .rrow .sc{color:var(--acc)}
 <main class="view" id="v-foryou">
   <div class="chips" id="filters"></div>
   <div id="loading" class="hide"><div class="progress"><div id="pbar"></div></div><div class="muted" id="ptxt">Finding titles…</div></div>
-  <div id="deckwrap">
-    <div class="deck" id="deck"></div>
-    <div class="actions">
-      <button class="act" id="aNo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>Not for me</button>
-      <button class="act" id="aSeen"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Seen it</button>
-      <button class="act" id="aTog"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M10 20c0-3 3-5 6-5s6 2 6 5"/></svg>Together</button>
-      <button class="act love" id="aYes"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>Watchlist</button>
+  <div id="deckwrap" class="deckwrap">
+    <div class="deck" id="deck"><div class="deckmsg" id="deckmsg"></div></div>
+    <div class="deckui">
+      <button class="pill" id="fsBtn"></button>
+      <button class="pill hide" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
     </div>
-    <div class="legend">Swipe right to save · left to pass · up if you've seen it · tap for details</div>
   </div>
   <div id="rankwrap" class="rank hide"></div>
 </main>
@@ -150,7 +170,8 @@ html[data-theme=rose] .tile .sc{color:var(--acc)}
 .sheet h2{font-size:clamp(30px,7vw,42px)}
 .nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px}
 .nums button{min-height:54px;border-radius:14px;border:1px solid var(--line);font-size:20px;font-weight:600;background:var(--card)}
-.nums button.on,.nums button:hover{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.nums button{transition:transform .08s}.nums button:active{transform:scale(.94)}.nums button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+@media(hover:hover){.nums button:hover{background:var(--acc);border-color:var(--acc);color:var(--on)}}
 .provs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .prov{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:4px 10px 4px 4px;font-size:13px;background:var(--card)}
 .prov img{width:28px;height:28px;border-radius:8px}
@@ -194,12 +215,16 @@ const daysAgo = s => s ? (today() - new Date(s + 'T00:00:00')) / 864e5 : 9999;
 const idb = (() => {
   let p; const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('watch', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
   const tx = (m, f) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', m); const q = f(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
-  return { get: k => tx('readonly', s => s.get(k)).catch(() => undefined), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => {}), clear: () => tx('readwrite', s => s.clear()).catch(() => {}) };
+  return { get: k => tx('readonly', s => s.get(k)).catch(() => undefined), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => {}), clear: () => tx('readwrite', s => s.clear()).catch(() => {}),
+    many: keys => open().then(db => new Promise(res => { const out = new Array(keys.length); if (!keys.length) return res(out); const t = db.transaction('kv', 'readonly'), st = t.objectStore('kv'); keys.forEach((k, i) => { st.get(k).onsuccess = e => { out[i] = e.target.result; }; }); t.oncomplete = () => res(out); t.onerror = () => res(out); })).catch(() => []) };
 })();
 const blank = () => ({ v: 1, profile: null, ratings: {}, watchlist: {}, together: {}, dismissed: {}, log: [], partner: null, queue: [], filters: { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false }, view: 'cards' });
 let S = blank();
 function load() { try { const x = JSON.parse(localStorage.getItem('watch_state')); if (x && x.v) S = Object.assign(blank(), x); } catch (e) {} }
-let saveT; function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('watch_state', JSON.stringify(S)); } catch (e) {} idb.set('state_backup', S); }, 150); }
+let saveT = 0, NOSAVE = false;
+function flush() { clearTimeout(saveT); saveT = 0; if (NOSAVE) return; try { localStorage.setItem('watch_state', JSON.stringify(S)); } catch (e) {} idb.set('state_backup', S); }
+function save() { if (!saveT) saveT = setTimeout(flush, 400); }
+addEventListener('pagehide', () => { if (saveT) flush(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && saveT) flush(); });
 const token = () => { try { return localStorage.getItem('watch_token') || ''; } catch (e) { return ''; } };
 // The read-access token carries the API key in its payload; sending the key as a query parameter keeps requests simple (no CORS preflight).
 const apiKey = () => { const t = token().trim(); if (!t.includes('.')) return t; try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aud || ''; } catch (e) { return ''; } };
@@ -233,6 +258,8 @@ async function detail(key, maxAgeDays = 3) {
   if (!d) { if (c) { mem.set(key, c.r); return c.r; } return null; }
   const r = Engine.record(d, media); mem.set(key, r); idb.set('d:' + key, { t: Date.now(), r }); return r;
 }
+// read many cached titles in one go (one database round trip instead of hundreds)
+async function warm(keys, maxAgeDays) { const need = keys.filter(k => !mem.has(k)); const got = await idb.many(need.map(k => 'd:' + k)); got.forEach((c, i) => { if (c && (Date.now() - c.t) / 864e5 < maxAgeDays) mem.set(need[i], c.r); }); }
 const vcache = new Map();
 const vec = r => { if (!vcache.has(r.key)) vcache.set(r.key, Engine.vector(r)); return vcache.get(r.key); };
 
@@ -240,6 +267,7 @@ const vec = r => { if (!vcache.has(r.key)) vcache.set(r.key, Engine.vector(r)); 
 let PM = null, PARTNER = null;
 async function fitPerson(ratings, onProg) {
   const keys = Object.keys(ratings).filter(k => ratings[k].score);
+  await warm(keys, 30);
   const rated = []; let i = 0;
   await Promise.all(keys.map(async k => { const r = await detail(k, 30); i++; onProg && onProg(i, keys.length); if (r) rated.push({ key: k, title: r.title, vec: vec(r), score: ratings[k].score, tmdb: Engine.tmdbScore(r) }); }));
   rated.sort((a, b) => a.key < b.key ? -1 : 1);
@@ -286,6 +314,7 @@ async function buildPool(force) {
     }
     const excl = k => S.ratings[k] || S.dismissed[k] || S.watchlist[k];
     keys = keys.filter(k => !excl(k));
+    await warm(keys, 3);
     const out = []; let i = 0;
     showProg(0, keys.length);
     await Promise.all(keys.map(async k => { const r = await detail(k); i++; if (i % 10 === 0) showProg(i, keys.length); if (r && r.title && !(r.genres.includes('Talk') || r.genres.includes('News'))) out.push(r); }));
@@ -310,30 +339,36 @@ function passes(r) {
   if (f.fresh && daysAgo(r.date) > 120) return false;
   return true;
 }
-function mmr(items, scoreOf, n) {
-  const pick = [], rest = items.slice();
+const simCache = new Map();
+function sim(a, b) {
+  const k = a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key; let v = simCache.get(k);
+  if (v === undefined) { if (simCache.size > 150000) simCache.clear(); v = Engine.simMeta(vec(a), vec(b)); simCache.set(k, v); }
+  return v;
+}
+// variety: each pick is penalised for resembling the last ten titles before it
+function mmr(items, scoreOf, n, seed = []) {
+  const pick = [], rest = items.slice(), recent = seed.map(c => c.r);
   while (pick.length < n && rest.length) {
-    let bi = 0, bs = -1e9;
-    for (let i = 0; i < Math.min(rest.length, 120); i++) {
-      const v = vec(rest[i].r); let sim = 0;
-      for (const p of pick.slice(-12)) sim = Math.max(sim, Engine.simMeta(v, vec(p.r)));
-      const s = scoreOf(rest[i]) - 2.2 * sim; if (s > bs) { bs = s; bi = i; }
-    }
-    pick.push(rest.splice(bi, 1)[0]);
+    const lim = Math.min(rest.length, 100), win = recent.slice(-10); let bi = 0, bs = -1e9;
+    for (let i = 0; i < lim; i++) { let m = 0; for (const p of win) { const v = sim(rest[i].r, p); if (v > m) m = v; } const sc = scoreOf(rest[i]) - 2.2 * m; if (sc > bs) { bs = sc; bi = i; } }
+    const c = rest.splice(bi, 1)[0]; pick.push(c); recent.push(c.r);
   }
   return pick;
 }
-let DECK = [];
+// QUEUE[0] is the card on screen, QUEUE[1] the one waiting behind it. Re-ranking never moves those two.
+let QUEUE = [];
 function rank() {
-  if (!PM) { DECK = []; return; }
-  const cands = POOL.filter(passes).map(r => { const v = vec(r); return { r, pred: Engine.predict(PM, v), base: Engine.clip(PM.base(Engine.tmdbScore(r))) }; });
+  if (!PM) { QUEUE = []; return; }
+  const pinned = QUEUE.slice(0, 2).filter(c => passes(c.r)), pk = new Set(pinned.map(c => c.r.key));
+  const cands = POOL.filter(r => !pk.has(r.key) && passes(r)).map(r => ({ r, pred: Engine.predict(PM, vec(r)), base: Engine.clip(PM.base(Engine.tmdbScore(r))) }));
   cands.sort((a, b) => b.pred - a.pred);
-  const model = mmr(cands, c => c.pred, 60).map(c => ({ ...c, src: 'model' }));
+  const model = mmr(cands, c => c.pred, 60, pinned).map(c => ({ ...c, src: 'model' }));
   // blind test (proof 4): every 4th card comes from the popularity baseline, unlabeled
   const shown = new Set(model.map(c => c.r.key));
-  const base = cands.slice().sort((a, b) => b.base - a.base).filter(c => !shown.has(c.r.key)).map(c => ({ ...c, src: 'baseline' }));
-  DECK = []; let bi = 0;
-  model.forEach((c, i) => { DECK.push(c); if (i % 3 === 2 && base[bi]) DECK.push(base[bi++]); });
+  const base = cands.filter(c => !shown.has(c.r.key)).sort((a, b) => b.base - a.base).map(c => ({ ...c, src: 'baseline' }));
+  const out = []; let bi = 0;
+  model.forEach((c, i) => { out.push(c); if (i % 3 === 2 && base[bi]) out.push(base[bi++]); });
+  QUEUE = [...pinned, ...out];
 }
 
 /* ---------- logging (proofs 3 & 4) ---------- */
@@ -347,38 +382,28 @@ function logAction(key, a) { const x = S.log.find(x => x.key === key); if (x && 
 
 /* ---------- views ---------- */
 const TITLES = { foryou: 'For you', watchlist: 'Watchlist', together: 'Together', library: 'Watched', settings: 'Settings', rate: 'Rate & search', setup: 'Welcome' };
-let VIEW = 'foryou';
-function go(v) {
-  VIEW = v; document.querySelectorAll('main.view').forEach(m => m.classList.toggle('hide', m.id !== 'v-' + v));
-  document.querySelectorAll('nav.tabs button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v) || b.removeAttribute('aria-current'));
+let VIEW = 'foryou', FULL = true;   // FULL: the swipe deck fills the screen; the Home button brings the tabs back
+function go(v, fromTab) {
+  if (v === 'foryou' && fromTab) FULL = true;
+  VIEW = v;
+  document.body.classList.toggle('full', v === 'foryou' && FULL);
+  document.querySelectorAll('main.view').forEach(m => m.classList.toggle('hide', m.id !== 'v-' + v));
   document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('ttl').textContent = TITLES[v]; $('searchBtn').classList.toggle('hide', v === 'setup');
   document.querySelector('nav.tabs').classList.toggle('hide', v === 'setup');
+  if (v !== 'rate' && v !== 'setup' && DIRTY) retrainNow();
   ({ foryou: renderForYou, watchlist: renderWatchlist, together: renderTogether, library: renderLibrary, settings: renderSettings, rate: renderRate, setup: renderSetup })[v]();
   window.scrollTo(0, 0);
 }
-document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => go(b.dataset.v, true));
 $('searchBtn').onclick = () => go('rate');
-let tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2600); }
+let tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 1800); }
 
 /* ---------- For you ---------- */
-function renderFilters() {
-  const f = S.filters;
-  $('filters').innerHTML = `
-    <button class="chip" data-f="services" aria-pressed="${f.services}">My services</button>
-    <button class="chip" data-f="fresh" aria-pressed="${f.fresh}">New</button>
-    <select class="chip" id="fMedia" aria-label="Type"><option value="all">Movies & TV</option><option value="movie">Movies</option><option value="tv">TV</option></select>
-    <select class="chip" id="fMood" aria-label="Mood">${Object.entries(MOODS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
-    <select class="chip" id="fRun" aria-label="Length">${Object.entries(RUNTIMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
-    <button class="chip" id="fView" aria-pressed="${S.view === 'list'}">Ranked list</button>`;
-  $('fMedia').value = f.media; $('fMood').value = f.mood; $('fRun').value = f.runtime;
-  $('filters').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { f[b.dataset.f] = !f[b.dataset.f]; save(); rank(); renderForYou(); });
-  $('fMedia').onchange = e => { f.media = e.target.value; save(); rank(); renderForYou(); };
-  $('fMood').onchange = e => { f.mood = e.target.value; save(); rank(); renderForYou(); };
-  $('fRun').onchange = e => { f.runtime = e.target.value; save(); rank(); renderForYou(); };
-  $('fView').onclick = () => { S.view = S.view === 'list' ? 'cards' : 'list'; save(); renderForYou(); };
-}
+const snap = r => ({ title: r.title, media: r.media, year: r.year, poster: r.poster, t: Date.now() });
 const posterImg = (r, size = 'w500', cls = 'p') => r.poster ? `<img class="${cls}" src="${IMG}${size}${esc(r.poster)}" alt="" loading="lazy" decoding="async">` : '';
+const preloaded = new Set();
+function preload(path, size = 'w780') { const u = IMG + size + path; if (!preloaded.has(u)) { preloaded.add(u); new Image().src = u; } }
 function tagsFor(r) {
   const t = [], mine = onMine(r);
   if (mine.length) t.push(`<span class="badge mine">${esc(mine[0].name)}</span>`);
@@ -389,73 +414,155 @@ function tagsFor(r) {
   return t.join('');
 }
 const subline = r => [r.year, r.media === 'tv' ? (r.seasons ? `${r.seasons} season${r.seasons > 1 ? 's' : ''}` : 'Series') : 'Movie', r.runtime ? (r.media === 'tv' ? `${r.runtime} min eps` : `${Math.floor(r.runtime / 60)}h ${r.runtime % 60}m`) : '', r.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+const listMode = () => S.view === 'list' && !FULL;
 
+function renderFilters() {
+  const f = S.filters;
+  $('filters').innerHTML = `
+    <button class="chip" data-f="services" aria-pressed="${f.services}">My services</button>
+    <button class="chip" data-f="fresh" aria-pressed="${f.fresh}">New</button>
+    <select class="chip" id="fMedia" aria-label="Type"><option value="all">Movies & TV</option><option value="movie">Movies</option><option value="tv">TV</option></select>
+    <select class="chip" id="fMood" aria-label="Mood">${Object.entries(MOODS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
+    <select class="chip" id="fRun" aria-label="Length">${Object.entries(RUNTIMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+    <button class="chip" id="fView" aria-pressed="${S.view === 'list'}">Ranked list</button>`;
+  $('fMedia').value = f.media; $('fMood').value = f.mood; $('fRun').value = f.runtime;
+  const changed = () => { save(); rank(); renderForYou(); };
+  $('filters').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { f[b.dataset.f] = !f[b.dataset.f]; changed(); });
+  $('fMedia').onchange = e => { f.media = e.target.value; changed(); };
+  $('fMood').onchange = e => { f.mood = e.target.value; changed(); };
+  $('fRun').onchange = e => { f.runtime = e.target.value; changed(); };
+  $('fView').onclick = () => { S.view = S.view === 'list' ? 'cards' : 'list'; save(); renderForYou(); };
+}
+const ICON_HOME = '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>';
+const ICON_FULL = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 function renderForYou() {
+  document.body.classList.toggle('full', FULL && VIEW === 'foryou');
   renderFilters();
-  const list = S.view === 'list';
-  $('deckwrap').classList.toggle('hide', list); $('rankwrap').classList.toggle('hide', !list);
-  if (!PM) { $('deck').innerHTML = `<div class="empty">Rate a few titles first so I can learn your taste.<br><br><button class="btn" id="goRate">Start rating</button></div>`; $('goRate').onclick = () => go('rate'); return; }
-  if (!DECK.length) {
-    const msg = building ? '' : POOL.length ? 'Nothing left with these filters. Try turning one off.' : 'Loading suggestions…';
-    $('deck').innerHTML = `<div class="empty">${msg}</div>`; $('rankwrap').innerHTML = `<div class="empty">${msg}</div>`; return;
-  }
-  if (list) {
-    $('rankwrap').innerHTML = DECK.slice(0, 40).map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('');
-    $('rankwrap').querySelectorAll('.rrow').forEach(b => b.onclick = () => { const c = DECK.find(c => c.r.key === b.dataset.k); logShown(c); openDetail(c.r, c); });
-    DECK.slice(0, 40).forEach(logShown);
-    return;
-  }
-  drawDeck();
+  $('fsBtn').innerHTML = FULL ? ICON_HOME + 'Home' : ICON_FULL + 'Full screen';
+  $('deckwrap').classList.toggle('hide', listMode()); $('rankwrap').classList.toggle('hide', !listMode());
+  paintForYou();
 }
-function drawDeck() {
-  const top = DECK.slice(0, 2).reverse();
-  $('deck').innerHTML = top.map((c, i) => { const r = c.r, isTop = i === top.length - 1; return `<div class="card" data-k="${esc(r.key)}" style="${isTop ? '' : 'transform:scale(.95) translateY(14px);opacity:.7'}">
-    ${posterImg(r) || `<div class="noimg">${esc(r.title)}</div>`}
-    <div class="match">${c.pred.toFixed(1)}<small>for you</small></div>
-    <span class="stamp yes">SAVE</span><span class="stamp no">PASS</span><span class="stamp seen">SEEN</span>
-    <div class="shade"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r)))}</div><div class="tags">${tagsFor(r)}</div></div></div>`; }).join('');
-  const card = $('deck').lastElementChild; if (!card) return;
-  logShown(DECK[0]);
-  DECK.slice(1, 3).forEach(c => { if (c.r.poster) new Image().src = IMG + 'w500' + c.r.poster; });
-  swipe(card);
+function paintForYou() { if (VIEW !== 'foryou') return; if (listMode()) drawList(); else syncDeck(); }
+$('fsBtn').onclick = () => { FULL = !FULL; renderForYou(); window.scrollTo(0, 0); };
+
+function drawList() {
+  const w = $('rankwrap'), rows = QUEUE.slice(0, 40);
+  if (!rows.length) { w.innerHTML = `<div class="empty">${PM ? 'Nothing left with these filters. Try turning one off.' : 'Rate a few titles first.'}</div>`; return; }
+  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('');
+  w.querySelectorAll('.rrow').forEach(b => b.onclick = () => { const c = QUEUE.find(c => c.r.key === b.dataset.k); if (c) { logShown(c); openDetail(c.r, c); } });
+  rows.forEach(logShown);
 }
-function swipe(el) {
-  let x0, y0, dx = 0, dy = 0, down = false, moved = false;
-  const st = n => el.querySelector('.stamp.' + n);
-  el.addEventListener('pointerdown', e => { down = true; moved = false; x0 = e.clientX; y0 = e.clientY; dx = dy = 0; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; });
-  el.addEventListener('pointermove', e => {
-    if (!down) return; dx = e.clientX - x0; dy = e.clientY - y0; if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
-    el.style.transform = `translate(${dx}px,${Math.min(dy, 0) * .8}px) rotate(${dx / 22}deg)`;
-    st('yes').style.opacity = Math.max(0, dx / 120); st('no').style.opacity = Math.max(0, -dx / 120); st('seen').style.opacity = Math.max(0, -dy / 120 - Math.abs(dx) / 200);
+
+/* ----- the swipe deck: two live cards (top + the one behind it), swapped in place, never rebuilt ----- */
+let LAST = null, lockUntil = 0, BOOTING = false;
+const isTop = c => !!QUEUE[0] && QUEUE[0].r.key === c.r.key;
+const liveCards = () => [...$('deck').querySelectorAll('.card:not(.out)')];
+const cardEl = k => liveCards().find(e => e.dataset.k === k);
+function resetCard(el) { if (!el) return; el.classList.remove('drag'); el.style.transform = ''; el.querySelectorAll('.stamp').forEach(x => x.style.opacity = 0); }
+
+function deckMsg() {
+  const m = $('deckmsg');
+  if (QUEUE.length) { m.innerHTML = ''; return; }
+  if (BOOTING || building) { m.innerHTML = '<div>Finding your picks…</div>'; return; }
+  if (!PM) { m.innerHTML = '<div>Rate a few titles first so I can learn your taste.</div><button class="btn" id="goRate">Start rating</button>'; $('goRate').onclick = () => go('rate'); return; }
+  m.innerHTML = '<div>Nothing left with these filters.</div><button class="btn" id="relax">Change filters</button>';
+  $('relax').onclick = () => { FULL = false; renderForYou(); };
+}
+function syncDeck(pop) {
+  const deck = $('deck'), want = QUEUE.slice(0, 2);
+  liveCards().forEach(el => { if (!want.some(c => c.r.key === el.dataset.k)) el.remove(); });
+  want.forEach((c, i) => {
+    let el = cardEl(c.r.key);
+    if (!el) { el = makeCard(c); if (pop && i === 0) el.classList.add('pop'); deck.appendChild(el); }
+    el.classList.toggle('under', i === 1); el.inert = i === 1;
   });
-  const end = () => {
-    if (!down) return; down = false; el.style.transition = '';
-    if (!moved) { el.style.transform = ''; const c = DECK[0]; openDetail(c.r, c); return; }
-    if (dx > 110) act('yes'); else if (dx < -110) act('no'); else if (dy < -110) act('seen');
-    else { el.style.transform = ''; el.querySelectorAll('.stamp').forEach(s => s.style.opacity = 0); }
+  if (want[0]) logShown(want[0]);
+  QUEUE.slice(2, 5).forEach(c => { if (c.r.poster) preload(c.r.poster); });
+  deckMsg(); $('undoBtn').classList.toggle('hide', !LAST);
+}
+function makeCard(c) {
+  const r = c.r, el = document.createElement('div'); el.className = 'card'; el.dataset.k = r.key;
+  el.innerHTML = `<div class="art">${r.poster ? `<img src="${IMG}w780${esc(r.poster)}" alt="" decoding="async" draggable="false">` : `<div class="noimg">${esc(r.title)}</div>`}
+      <div class="match">${c.pred.toFixed(1)}<small>for you</small></div>
+      <span class="stamp no">PASS</span><span class="stamp yes">MUST WATCH</span><span class="stamp seen">SEEN IT</span><span class="stamp maybe">MAYBE</span>
+      <button class="tg" aria-pressed="${!!c.tog}">${c.tog ? '✓ Together' : '+ Together'}</button></div>
+    <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r)))}</div><div class="tags">${tagsFor(r)}</div>
+      <div class="dirs"><button data-a="no" aria-label="Pass, or swipe left"><i>←</i>Pass</button><button data-a="seen" aria-label="Seen it, or swipe up"><i>↑</i>Seen it</button><button data-a="maybe" aria-label="Maybe, or swipe down"><i>↓</i>Maybe</button><button data-a="yes" class="yes" aria-label="Must watch, or swipe right"><i>→</i>Must watch</button></div>
+      <div class="tip">Swipe or tap a direction · tap the poster for details</div></div>`;
+  el.querySelectorAll('.dirs button').forEach(b => b.onclick = () => act(b.dataset.a, c));
+  el.querySelector('.tg').onclick = () => setTog(c, !c.tog);
+  attachSwipe(el, c); return el;
+}
+// 'Together' marks the card for the shared list; it is added there when the card is saved
+function setTog(c, on) { c.tog = on; const el = cardEl(c.r.key), b = el && el.querySelector('.tg'); if (b) { b.setAttribute('aria-pressed', on); b.textContent = on ? '✓ Together' : '+ Together'; } }
+function attachSwipe(el, c) {
+  let x0 = 0, y0 = 0, dx = 0, dy = 0, t0 = 0, down = false, moved = false, pid = null, raf = 0;
+  const st = {}; ['yes', 'no', 'seen', 'maybe'].forEach(n => st[n] = el.querySelector('.stamp.' + n));
+  const o = v => Math.max(0, Math.min(1, v / 90));
+  const paint = () => { raf = 0; if (!down) return;
+    el.style.transform = `translate3d(${dx}px,${dy}px,0) rotate(${dx / 26}deg)`;
+    const h = Math.abs(dx) >= Math.abs(dy);
+    st.yes.style.opacity = h ? o(dx) : 0; st.no.style.opacity = h ? o(-dx) : 0; st.seen.style.opacity = h ? 0 : o(-dy); st.maybe.style.opacity = h ? 0 : o(dy); };
+  el.addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || !isTop(c) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    down = true; moved = false; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = dy = 0; t0 = performance.now();
+    try { el.setPointerCapture(pid); } catch (err) {}
+  });
+  el.addEventListener('pointermove', e => {
+    if (!down || e.pointerId !== pid) return; dx = e.clientX - x0; dy = e.clientY - y0;
+    if (!moved && Math.hypot(dx, dy) > 10) { moved = true; el.classList.add('drag'); }
+    if (moved && !raf) raf = requestAnimationFrame(paint);
+  });
+  const end = e => {
+    if (!down || e.pointerId !== pid) return; down = false; el.classList.remove('drag');
+    if (e.type === 'pointercancel') { resetCard(el); return; }
+    if (!moved) { openDetail(c.r, c); return; }
+    const h = Math.abs(dx) >= Math.abs(dy), d = h ? Math.abs(dx) : Math.abs(dy), speed = d / Math.max(1, performance.now() - t0);
+    if (d > Math.min(110, el.clientWidth * .28) || (d > 36 && speed > .55)) act(h ? (dx > 0 ? 'yes' : 'no') : (dy < 0 ? 'seen' : 'maybe'), c);
+    else resetCard(el);
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
-function fly(dir) { const el = $('deck').lastElementChild; if (!el) return; el.style.transform = dir === 'up' ? 'translateY(-130%)' : `translateX(${dir === 'right' ? 140 : -140}%) rotate(${dir === 'right' ? 20 : -20}deg)`; el.style.opacity = 0; }
-function act(a, c = DECK[0]) {
-  if (!c) return; const k = c.r.key;
-  if (a === 'yes') { S.watchlist[k] = snap(c.r); logAction(k, 'watchlist'); fly('right'); toast('Added to your watchlist'); }
-  if (a === 'no') { S.dismissed[k] = Date.now(); logAction(k, 'pass'); fly('left'); }
-  if (a === 'tog') { S.together[k] = snap(c.r); S.watchlist[k] = snap(c.r); logAction(k, 'together'); fly('right'); toast('Added to Watch together'); }
-  if (a === 'seen') { fly('up'); setTimeout(() => rateSheet(c.r, () => { DECK = DECK.filter(x => x.r.key !== k); renderForYou(); }), 200); return; }
-  save(); setTimeout(() => { DECK = DECK.filter(x => x.r.key !== k); if (VIEW === 'foryou') renderForYou(); }, 240);
+function act(a, c) {
+  const el = cardEl(c.r.key);
+  if (!isTop(c) || performance.now() < lockUntil) { resetCard(el); return; }
+  if (a === 'seen') { resetCard(el); rateSheet(c.r, null, { onRated: () => commit('seen', c) }); return; }   // the card only leaves once a score is picked
+  commit(a, c);
 }
-$('aYes').onclick = () => act('yes'); $('aNo').onclick = () => act('no'); $('aSeen').onclick = () => act('seen'); $('aTog').onclick = () => act('tog');
-document.addEventListener('keydown', e => { if (VIEW !== 'foryou' || !$('sheet').classList.contains('hide') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === 'ArrowRight') act('yes'); if (e.key === 'ArrowLeft') act('no'); if (e.key === 'ArrowUp') act('seen'); });
-const snap = r => ({ title: r.title, media: r.media, year: r.year, poster: r.poster, t: Date.now() });
+const FLY = { yes: 'translate3d(135%,0,0) rotate(18deg)', no: 'translate3d(-135%,0,0) rotate(-18deg)', seen: 'translate3d(0,-135%,0)', maybe: 'translate3d(0,135%,0)' };
+function commit(a, c) {
+  if (!isTop(c)) return;
+  const k = c.r.key, el = cardEl(k);
+  if (a === 'yes' || a === 'maybe') { S.watchlist[k] = { ...snap(c.r), level: a === 'yes' ? 'must' : 'maybe' }; if (c.tog) S.together[k] = snap(c.r); logAction(k, a === 'yes' ? 'watchlist' : 'maybe'); }
+  if (a === 'no') { S.dismissed[k] = Date.now(); logAction(k, 'pass'); }
+  QUEUE.shift(); LAST = { c, a };
+  if (el) { el.classList.remove('drag'); el.classList.add('out'); const stamp = el.querySelector('.stamp.' + a); if (stamp) stamp.style.opacity = 1; el.style.transform = FLY[a]; el.style.opacity = 0; setTimeout(() => el.remove(), 320); }
+  lockUntil = performance.now() + 160;
+  if (QUEUE.length < 6) rank();
+  syncDeck(); save();
+  if (a === 'yes' || a === 'maybe') toast((a === 'yes' ? 'Saved as must watch' : 'Saved as maybe') + (c.tog ? ' · together' : ''));
+}
+function undo() {
+  if (!LAST) return; const { c, a } = LAST, k = c.r.key; LAST = null;
+  delete S.watchlist[k]; delete S.together[k]; delete S.dismissed[k];
+  if (a === 'seen') { delete S.ratings[k]; markDirty(); }
+  const l = S.log.find(x => x.key === k); if (l) { delete l.action; delete l.acted; delete l.actual; delete l.actualAt; }
+  QUEUE = QUEUE.filter(x => x.r.key !== k); QUEUE.unshift(c); save(); syncDeck(true); toast('Undone');
+}
+$('undoBtn').onclick = undo;
+document.addEventListener('keydown', e => {
+  if (VIEW !== 'foryou' || listMode() || !$('sheet').classList.contains('hide') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || !QUEUE[0]) return;
+  const a = { ArrowRight: 'yes', ArrowLeft: 'no', ArrowUp: 'seen', ArrowDown: 'maybe' }[e.key]; if (a) { e.preventDefault(); act(a, QUEUE[0]); }
+});
 
 /* ---------- detail & rating sheets ---------- */
 function closeSheet() { $('sheet').classList.add('hide'); $('sheetIn').innerHTML = ''; }
 $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-function provHtml(list, mine) { const s = svcSet(); return list.map(p => `<span class="prov ${s.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${IMG}w92${esc(p.logo)}" alt="">` : ''}${esc(p.name)}</span>`).join(''); }
+function provHtml(list) { const s = svcSet(); return list.map(p => `<span class="prov ${s.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${IMG}w92${esc(p.logo)}" alt="">` : ''}${esc(p.name)}</span>`).join(''); }
 function openDetail(r, c) {
-  const pred = PM ? Engine.predict(PM, vec(r)) : null;
+  const pred = PM ? Engine.predict(PM, vec(r)) : null, k = r.key;
+  const wl = S.watchlist[k], lvl = wl ? (wl.level === 'maybe' ? 'maybe' : 'must') : null;
   const where = r.stream.length ? provHtml(r.stream) : '<span class="muted">Not streaming on a subscription right now.</span>';
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button></div>
@@ -467,50 +574,84 @@ function openDetail(r, c) {
    <h3 style="font-size:22px;margin-top:18px">Where to watch</h3><div class="provs">${where}</div>
    ${rb.length ? `<div class="muted" style="margin-top:10px;font-size:14px">Rent or buy: ${esc(rb.slice(0, 5).map(p => p.name).join(', '))}</div>` : ''}
    ${r.link ? `<p style="font-size:14px"><a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:inherit">See all options</a> <span class="muted">· data by JustWatch</span></p>` : ''}
-   <div class="row2"><button class="btn" id="dW">${S.watchlist[r.key] ? 'On your watchlist' : 'Add to watchlist'}</button><button class="btn ghost" id="dT">${S.together[r.key] ? 'In Watch together' : 'Watch together'}</button><button class="btn ghost" id="dR">I've seen it</button></div></div>`;
+   <div class="row2"><button class="btn ${lvl === 'must' ? '' : 'ghost'}" id="dW">${lvl === 'must' ? '✓ Must watch' : 'Must watch'}</button><button class="btn ${lvl === 'maybe' ? '' : 'ghost'}" id="dM">${lvl === 'maybe' ? '✓ Maybe' : 'Maybe'}</button></div>
+   <div class="row2"><button class="btn ghost" id="dT"></button><button class="btn ghost" id="dR">I've seen it</button>${wl ? '<button class="btn ghost" id="dX">Remove from list</button>' : ''}</div></div>`;
   $('sheet').classList.remove('hide');
+  const onDeck = !!c && isTop(c) && VIEW === 'foryou' && !listMode();
+  const togOn = () => onDeck ? !!c.tog : !!S.together[k];
+  const paintTog = () => { $('dT').textContent = togOn() ? '✓ Watching together' : 'Watch together'; };
+  paintTog();
+  const setLevel = level => {
+    closeSheet();
+    if (onDeck) { commit(level === 'must' ? 'yes' : 'maybe', c); return; }
+    S.watchlist[k] = { ...(wl || snap(r)), level }; logAction(k, level === 'must' ? 'watchlist' : 'maybe');
+    QUEUE = QUEUE.filter(x => x.r.key !== k); save(); toast(level === 'must' ? 'Saved as must watch' : 'Saved as maybe'); refresh();
+  };
   $('sx').onclick = closeSheet;
-  $('dW').onclick = () => { if (c && DECK[0] === c) { closeSheet(); act('yes'); return; } S.watchlist[r.key] = snap(r); logAction(r.key, 'watchlist'); save(); closeSheet(); toast('Added to your watchlist'); refresh(); };
-  $('dT').onclick = () => { S.together[r.key] = snap(r); S.watchlist[r.key] = snap(r); logAction(r.key, 'together'); save(); closeSheet(); toast('Added to Watch together'); refresh(); };
-  $('dR').onclick = () => { closeSheet(); rateSheet(r, refresh); };
+  $('dW').onclick = () => setLevel('must');
+  $('dM').onclick = () => setLevel('maybe');
+  $('dT').onclick = () => {
+    if (onDeck) { setTog(c, !c.tog); paintTog(); return; }
+    if (S.together[k]) delete S.together[k]; else { S.together[k] = snap(r); if (!S.watchlist[k]) { S.watchlist[k] = { ...snap(r), level: 'must' }; QUEUE = QUEUE.filter(x => x.r.key !== k); } }
+    save(); paintTog(); refresh();
+  };
+  $('dR').onclick = () => { closeSheet(); rateSheet(r, refresh, onDeck ? { onRated: () => commit('seen', c) } : {}); };
+  if ($('dX')) $('dX').onclick = () => { delete S.watchlist[k]; delete S.together[k]; save(); closeSheet(); toast('Removed'); refresh(); };
 }
-function rateSheet(r, after) {
-  const cur = S.ratings[r.key];
+function rateSheet(r, after, opts = {}) {
+  const cur = S.ratings[r.key], quick = !!opts.onRated, shownAt = performance.now();
   $('sheetIn').innerHTML = `<div class="pad"><h2>${esc(r.title)}</h2><div class="muted">${esc(subline(r))}</div>
+    ${r.media === 'tv' && !quick ? `<div class="row2"><label class="field" style="flex:1;margin:0"><span>Still watching? Season</span><input id="pS" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.s : '')}"></label><label class="field" style="flex:1;margin:0"><span>Episode</span><input id="pE" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.e : '')}"></label></div>` : ''}
     <p style="font-weight:600;margin-top:16px">How much did you like it?</p>
     <div class="nums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}" class="${cur && cur.score === n ? 'on' : ''}">${n}</button>`).join('')}</div>
-    ${r.media === 'tv' ? `<div class="row2"><label class="field" style="flex:1"><span>Still watching? Season</span><input id="pS" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.s : '')}"></label><label class="field" style="flex:1"><span>Episode</span><input id="pE" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.e : '')}"></label></div>` : ''}
     <div class="row2"><button class="btn ghost" id="rCancel">Cancel</button>${cur ? '<button class="btn ghost" id="rDel">Remove rating</button>' : ''}</div></div>`;
   $('sheet').classList.remove('hide');
-  const prog = () => r.media === 'tv' && ($('pS').value || $('pE').value) ? { s: $('pS').value, e: $('pE').value } : (cur && cur.progress) || null;
+  const prog = () => $('pS') && ($('pS').value || $('pE').value) ? { s: $('pS').value, e: $('pE').value } : (cur && cur.progress) || null;
   $('sheetIn').querySelectorAll('.nums button').forEach(b => b.onclick = () => {
+    if (performance.now() - shownAt < 220) return;   // ignore a stray second tap that lands as the sheet opens
     const n = +b.dataset.n; S.ratings[r.key] = { ...snap(r), score: n, rated: Date.now(), progress: prog() };
     delete S.watchlist[r.key]; delete S.together[r.key]; logAction(r.key, 'rated');
     const l = S.log.find(x => x.key === r.key); if (l) { l.actual = n; l.actualAt = Date.now(); }
-    save(); closeSheet(); toast(`Rated ${n}`); retrain(); after && after();
+    closeSheet(); toast(`Rated ${n}`); markDirty();
+    if (quick) opts.onRated(n); else { QUEUE = QUEUE.filter(x => x.r.key !== r.key); save(); after && after(); }
   });
-  $('rCancel').onclick = () => { closeSheet(); after && after(); };
-  if ($('rDel')) $('rDel').onclick = () => { delete S.ratings[r.key]; save(); closeSheet(); retrain(); after && after(); };
+  $('rCancel').onclick = closeSheet;
+  if ($('rDel')) $('rDel').onclick = () => { delete S.ratings[r.key]; save(); closeSheet(); markDirty(); after && after(); };
 }
-let rtT; function retrain() { clearTimeout(rtT); rtT = setTimeout(async () => { PM = await fitPerson(S.ratings); rank(); if (VIEW === 'foryou') renderForYou(); }, 400); }
-function refresh() { ({ foryou: renderForYou, watchlist: renderWatchlist, together: renderTogether, library: renderLibrary, rate: renderRate })[VIEW]?.(); }
+// Re-fitting the model is deferred until the phone is idle, so it never competes with a tap or swipe.
+let DIRTY = false, dirtyT = 0, training = false;
+function markDirty() { DIRTY = true; clearTimeout(dirtyT); if (VIEW !== 'rate') dirtyT = setTimeout(retrainNow, 1500); }
+async function retrainNow() {
+  if (training) return; training = true; DIRTY = false; clearTimeout(dirtyT);
+  try { PM = await fitPerson(S.ratings); rank(); paintForYou(); }
+  finally { training = false; if (DIRTY) markDirty(); }
+}
+const retrain = markDirty;
+function refresh() { ({ foryou: paintForYou, watchlist: renderWatchlist, together: renderTogether, library: renderLibrary, rate: drawOnb })[VIEW]?.(); }
 
 /* ---------- Watchlist / Watched / Together ---------- */
 function tile(k, x, extra = '') { return `<button class="tile" data-k="${esc(k)}">${x.poster ? `<img src="${IMG}w342${esc(x.poster)}" alt="" loading="lazy">` : `<div class="ph">${esc(x.title)}</div>`}<span class="b"><b>${esc(x.title)}</b><span class="s">${esc([x.year, x.media === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · '))}</span>${extra}</span></button>`; }
 async function openKey(k) { const r = await detail(k); if (r) openDetail(r); else toast('Could not load that title.'); }
 function bindTiles(root) { root.querySelectorAll('.tile').forEach(b => b.onclick = () => openKey(b.dataset.k)); }
 async function renderWatchlist() {
-  const v = $('v-watchlist'), ks = Object.keys(S.watchlist).sort((a, b) => S.watchlist[b].t - S.watchlist[a].t);
-  if (!ks.length) { v.innerHTML = '<div class="empty">Swipe right on a suggestion to save it here.</div>'; return; }
-  v.innerHTML = `<p class="muted">${ks.length} saved. Tap one for where to watch, or to mark it watched.</p><div class="grid">${ks.map(k => tile(k, S.watchlist[k], `<span class="s" data-prov="${esc(k)}">&nbsp;</span>`)).join('')}</div>`;
+  const v = $('v-watchlist'), ks = Object.keys(S.watchlist);
+  if (!ks.length) { v.innerHTML = '<div class="empty">Nothing saved yet. Swipe right on a suggestion for must watch, or down for maybe.</div>'; return; }
+  if (!v.querySelector('.grid')) v.innerHTML = '<p class="muted">Loading your list…</p>';
+  await warm(ks, 3);
+  const recs = await Promise.all(ks.map(k => detail(k)));
+  if (VIEW !== 'watchlist') return;
+  const rows = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x);
+  const by = (a, b) => (b.pred ?? -1) - (a.pred ?? -1) || (b.x.t || 0) - (a.x.t || 0);
+  const where = r => { const m = onMine(r); return m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; };
+  const sect = (title, list) => list.length ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div><div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
+  v.innerHTML = `<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
   bindTiles(v);
-  for (const k of ks) detail(k).then(r => { const el = v.querySelector(`[data-prov="${CSS.escape(k)}"]`); if (r && el) { const m = onMine(r); el.textContent = m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; } });
 }
 async function renderTogether() {
   const v = $('v-together'), ks = Object.keys(S.together);
   const partner = S.partner;
   v.innerHTML = `<div class="sec"><h2>Our list</h2><span class="muted">${ks.length} saved</span></div>
-    ${ks.length ? `<div class="grid">${ks.map(k => tile(k, S.together[k])).join('')}</div>` : '<p class="muted">Tap "Together" on a suggestion to save it for the two of you.</p>'}
+    ${ks.length ? `<div class="grid">${ks.map(k => tile(k, S.together[k])).join('')}</div>` : '<p class="muted">Tap "+ Together" on a suggestion before you save it, and it lands here for the two of you.</p>'}
     <div class="sec"><h2>Picks for both of you</h2></div>
     ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it.</p><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
       : `<p class="muted">Import your partner's taste code in Settings to get picks you'd both enjoy.</p><button class="btn ghost" id="goSet">Open Settings</button>`}`;
@@ -536,15 +677,28 @@ function renderLibrary() {
 }
 
 /* ---------- Rate & search (also first-run onboarding) ---------- */
-let ONB = null, onbI = 0, searchT;
+let ONB = null, searchT, onbCur = null, onbShownAt = 0;
+const onbSkip = new Set(), onbLoading = new Set();
 async function renderRate() {
   const v = $('v-rate');
   v.innerHTML = `<label class="field"><span>Search any movie or show to rate it</span><input id="q" type="search" placeholder="Title" autocomplete="off"></label><div id="sres" class="rank"></div>
-    <div class="sec"><h2>Quick rate</h2><span class="muted" id="onbc"></span></div><div id="onb"></div>
+    <div class="sec"><h2>Quick rate</h2><span class="muted" id="onbc"></span></div>
+    <div id="onb"><div class="card q" id="oc"></div>
+      <div class="nums" id="onbNums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
+      <div class="row2"><button class="btn ghost" id="oSkip">← Haven't seen it</button><button class="btn hide" id="toPicks">See my picks →</button></div>
+      <p class="muted" style="text-align:center;font-size:13px">Tap a score, or swipe the poster left if you haven't seen it. Rate at least 30 so suggestions get good; 60+ is better.</p></div>
+    <p class="muted hide" id="onbDone">All done here. Search above to rate anything else.</p>
     <div class="sec"><h2>Import Netflix history</h2></div><p class="muted">Netflix.com → Account → Profile → Viewing activity → Download all. Your history is matched on this phone and only adds those titles to Quick rate.</p>
     <input type="file" id="nf" accept=".csv,text/csv"><div id="nfmsg" class="muted"></div>`;
   $('q').oninput = e => { clearTimeout(searchT); const q = e.target.value.trim(); if (q.length < 2) { $('sres').innerHTML = ''; return; } searchT = setTimeout(() => search(q), 300); };
   $('nf').onchange = e => importNetflix(e.target.files[0]);
+  $('onbNums').querySelectorAll('button').forEach(b => b.onclick = () => onbPick(+b.dataset.n));
+  $('oSkip').onclick = () => onbPick(0);
+  $('toPicks').onclick = () => go('foryou', true);
+  let ox = null; const oc = $('oc');
+  oc.addEventListener('pointerdown', e => { ox = e.clientX; }); oc.addEventListener('pointercancel', () => { ox = null; });
+  oc.addEventListener('pointerup', e => { if (ox !== null && e.clientX - ox < -80) onbPick(0); ox = null; });
+  onbCur = null;
   if (!ONB) {
     let base = []; try { base = await (await fetch('onboarding.json')).json(); } catch (e) {}
     const q = (S.queue || []).map(k => ({ key: k, hint: 'From your Netflix history' }));
@@ -555,26 +709,36 @@ async function renderRate() {
 async function search(q) {
   const res = await tmdb('/search/multi', { query: q, include_adult: 'false', language: 'en-US' });
   const hits = ((res && res.results) || []).filter(h => h.media_type === 'movie' || h.media_type === 'tv').slice(0, 10);
+  if (!$('sres')) return;
   $('sres').innerHTML = hits.map(h => { const k = h.media_type + '-' + h.id, r = S.ratings[k]; return `<button class="rrow" data-k="${k}"><span class="n"></span>${h.poster_path ? `<img src="${IMG}w185${esc(h.poster_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(h.title || h.name)}</b><span class="s">${esc(((h.release_date || h.first_air_date || '').slice(0, 4)) + ' · ' + (h.media_type === 'tv' ? 'Series' : 'Movie'))}</span></span><span class="sc">${r && r.score ? r.score : ''}</span></button>`; }).join('') || '<div class="muted">No matches.</div>';
   $('sres').querySelectorAll('.rrow').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) rateSheet(r, () => search(q)); });
 }
-function onbQueue() { return ONB.filter(t => !S.ratings[t.key] && !S.dismissed['onb:' + t.key]); }
-async function drawOnb() {
+const onbQueue = () => ONB.filter(t => !S.ratings[t.key] && !S.dismissed['onb:' + t.key] && !onbSkip.has(t.key));
+// One tap = one title. The next few titles are fetched ahead, so the card swaps the instant a score is tapped.
+function onbPick(n) {
+  const t = onbCur; if (!t || performance.now() - onbShownAt < 220) return;
+  const r = mem.get(t.key); if (!r) return;
+  if (n) { S.ratings[t.key] = { ...snap(r), score: n, rated: Date.now() }; const b = $('onbNums').querySelector(`[data-n="${n}"]`); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 200); }
+  else S.dismissed['onb:' + t.key] = Date.now();
+  save(); markDirty(); drawOnb();
+}
+function drawOnb() {
+  if (!ONB || !$('onb')) return;
   const q = onbQueue(), n = Object.values(S.ratings).filter(x => x.score).length;
-  $('onbc').textContent = `${n} rated`;
+  $('onbc').textContent = `${n} rated`; $('toPicks').classList.toggle('hide', n < 10);
+  for (const x of q.slice(0, 5)) if (!mem.has(x.key) && !onbLoading.has(x.key)) {
+    onbLoading.add(x.key);
+    detail(x.key, 30).then(r => { onbLoading.delete(x.key); if (!r) onbSkip.add(x.key); else if (r.poster) preload(r.poster, 'w500'); if (!onbCur || !r) drawOnb(); });
+  }
   const t = q[0];
-  if (!t) { $('onb').innerHTML = '<p class="muted">All done here. Search above to rate anything else.</p>'; return; }
-  const r = await detail(t.key, 30); if (!r) { S.dismissed['onb:' + t.key] = 1; return drawOnb(); }
-  $('onb').innerHTML = `<div class="card" style="position:relative;height:clamp(300px,calc(100svh - 470px),560px)" id="oc">${posterImg(r) || `<div class="noimg">${esc(r.title)}</div>`}
-    <div class="shade"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div>${t.hint ? `<div class="why">${esc(t.hint)}</div>` : ''}</div></div>
-    <div class="nums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
-    <div class="row2"><button class="btn ghost" id="oSkip">Haven't seen it</button></div>
-    <p class="muted" style="text-align:center;font-size:13px">Rate at least 30 so suggestions get good. 60+ is better.</p>`;
-  q.slice(1, 3).forEach(async x => { const rr = await detail(x.key, 30); if (rr && rr.poster) new Image().src = IMG + 'w500' + rr.poster; });
-  $('onb').querySelectorAll('.nums button').forEach(b => b.onclick = () => { S.ratings[t.key] = { ...snap(r), score: +b.dataset.n, rated: Date.now() }; save(); retrain(); drawOnb(); });
-  $('oSkip').onclick = () => { S.dismissed['onb:' + t.key] = Date.now(); save(); drawOnb(); };
-  let x0 = null; const oc = $('oc'); oc.style.touchAction = 'pan-y';
-  oc.addEventListener('pointerdown', e => { x0 = e.clientX; }); oc.addEventListener('pointerup', e => { if (x0 !== null && e.clientX - x0 < -90) $('oSkip').click(); x0 = null; });
+  $('onb').classList.toggle('hide', !t); $('onbDone').classList.toggle('hide', !!t);
+  if (!t) { onbCur = null; return; }
+  const r = mem.get(t.key), oc = $('oc');
+  if (!r) { onbCur = null; oc.dataset.k = ''; oc.innerHTML = '<div class="art"><div class="noimg muted">Loading…</div></div>'; return; }
+  if (onbCur && onbCur.key === t.key && oc.dataset.k === t.key) return;
+  onbCur = t; onbShownAt = performance.now(); oc.dataset.k = t.key;
+  oc.innerHTML = `<div class="art">${r.poster ? `<img src="${IMG}w500${esc(r.poster)}" alt="" decoding="async" draggable="false">` : `<div class="noimg">${esc(r.title)}</div>`}</div>
+    <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div>${t.hint ? `<div class="why">${esc(t.hint)}</div>` : ''}</div>`;
 }
 const norm = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const SEASON = /^(season \d+|s\d+|collection \d+|limited series|part \w+|volume \d+|chapter \d+)$/i;
@@ -591,10 +755,10 @@ async function importNetflix(file) {
       const hs = ((res && res.results) || []).filter(h => (h.media_type === 'movie' || h.media_type === 'tv') && norm(h.title || h.name || '') === norm(q));
       if (hs.length) { hs.sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)); hit = hs[0]; }
     }
-    done++; $('nfmsg').textContent = `Matching ${done}/${titles.length}…`;
-    if (hit) { const k = hit.media_type + '-' + hit.id; if (!seen.has(k) && !S.ratings[k]) { seen.add(k); found++; ONB.unshift({ key: k, hint: 'From your Netflix history' }); } }
+    done++; if ($('nfmsg')) $('nfmsg').textContent = `Matching ${done}/${titles.length}…`;
+    if (hit) { const k = hit.media_type + '-' + hit.id; if (!seen.has(k) && !S.ratings[k]) { seen.add(k); found++; ONB.unshift({ key: k, hint: 'From your Netflix history' }); S.queue = [k, ...(S.queue || []).filter(x => x !== k)]; } }
   }
-  $('nfmsg').textContent = `Added ${found} titles from your history to Quick rate.`; drawOnb();
+  save(); if ($('nfmsg')) $('nfmsg').textContent = `Added ${found} titles from your history to Quick rate.`; onbCur = null; drawOnb();
 }
 
 /* ---------- import ---------- */
@@ -642,7 +806,7 @@ function renderSettings() {
   if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderSettings(); };
   $('tkSave').onclick = () => { try { localStorage.setItem('watch_token', $('tk').value.trim()); } catch (e) {} toast('Token saved'); };
   $('refresh').onclick = async () => { go('foryou'); await buildPool(true); rank(); renderForYou(); };
-  $('reset').onclick = () => { $('sheetIn').innerHTML = `<div class="pad"><h2>Erase everything?</h2><p>This removes your ratings, lists and settings from this phone. Export first if you want a copy.</p><div class="row2"><button class="btn ghost" id="no">Keep it</button><button class="btn" id="yes" style="background:var(--bad)">Erase</button></div></div>`; $('sheet').classList.remove('hide'); $('no').onclick = closeSheet; $('yes').onclick = async () => { try { localStorage.clear(); } catch (e) {} await idb.clear(); location.reload(); }; };
+  $('reset').onclick = () => { $('sheetIn').innerHTML = `<div class="pad"><h2>Erase everything?</h2><p>This removes your ratings, lists and settings from this phone. Export first if you want a copy.</p><div class="row2"><button class="btn ghost" id="no">Keep it</button><button class="btn" id="yes" style="background:var(--bad)">Erase</button></div></div>`; $('sheet').classList.remove('hide'); $('no').onclick = closeSheet; $('yes').onclick = async () => { NOSAVE = true; try { localStorage.clear(); } catch (e) {} await idb.clear(); location.reload(); }; };
 }
 
 /* ---------- first run ---------- */
@@ -684,12 +848,16 @@ function renderSetup() {
 function theme() { const t = (S.profile && S.profile.theme) || 'midnight'; document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t === 'rose' ? '#fbf7f2' : '#0b1426'; }
 function hello() { $('hello').textContent = S.profile ? `Hi ${S.profile.name}` : ''; }
 async function boot() {
-  PM = await fitPerson(S.ratings, (i, n) => { if (VIEW === 'foryou') showProg(i, n); });
-  rank(); if (VIEW === 'foryou') renderForYou();
-  await buildPool(false); rank(); if (VIEW === 'foryou') renderForYou(); if (VIEW === 'together') renderTogether();
+  BOOTING = true; paintForYou();
+  try {
+    PM = await fitPerson(S.ratings); DIRTY = false; rank(); paintForYou();
+    await buildPool(false); rank();
+  } finally { BOOTING = false; paintForYou(); if (VIEW === 'together') renderTogether(); }
 }
 (async () => {
-  load(); theme(); hello();
+  load();
+  if (!S.profile) { const b = await idb.get('state_backup'); if (b && b.v && b.profile) S = Object.assign(blank(), b); }   // phone cleared the quick store: restore from the backup copy
+  theme(); hello();
   try { Engine.load(await (await fetch('model.json')).json()); } catch (e) { toast('Could not load the model file.'); return; }
   if (!S.profile || !token()) { go('setup'); return; }
   go(Object.values(S.ratings).filter(x => x.score).length ? 'foryou' : 'rate');

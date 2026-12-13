@@ -70,8 +70,8 @@ const Engine = (() => {
 
   const dot = (a, b) => { if (a.size > b.size) [a, b] = [b, a]; let s = 0; for (const [k, x] of a) { const y = b.get(k); if (y !== undefined) s += x * y; } return s; };
   const cos = (a, b) => { const d = dot(a, b), n = Math.sqrt(dot(a, a) * dot(b, b)); return n ? d / n : 0; };
-  const metaOnly = v => { if (!v._m) { v._m = new Map([...v].filter(([k]) => k.startsWith('m:'))); } return v._m; };
-  const simMeta = (a, b) => cos(metaOnly(a), metaOnly(b));
+  const metaUnit = v => { if (!v._u) { const m = new Map(); let n2 = 0; for (const [k, x] of v) if (k.startsWith('m:')) { m.set(k, x); n2 += x * x; } const n = Math.sqrt(n2) || 1; for (const [k, x] of m) m.set(k, x / n); v._u = m; } return v._u; };
+  const simMeta = (a, b) => dot(metaUnit(a), metaUnit(b));
 
   function solve(A, b) { // Cholesky; A symmetric positive definite
     const n = b.length, L = A.map(r => r.slice());
@@ -98,10 +98,12 @@ const Engine = (() => {
     const xs = rated.map(r => r.tmdb), mx = xs.reduce((a, b) => a + b, 0) / n;
     let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - pm); sxx += (xs[i] - mx) ** 2; }
     const slope = sxx ? sxy / sxx : 0;
-    return { pm, alpha, vecs: rated.map(r => r.vec), base: s => pm + slope * (s - mx), n };
+    const w = new Map();   // the fitted weights folded into one vector, so a prediction is a single dot product
+    rated.forEach((r, i) => { for (const [k, x] of r.vec) w.set(k, (w.get(k) || 0) + alpha[i] * x); });
+    return { pm, alpha, w, vecs: rated.map(r => r.vec), base: s => pm + slope * (s - mx), n };
   }
   const clip = x => Math.max(1, Math.min(10, x));
-  const predict = (pmod, v) => clip(pmod.pm + pmod.vecs.reduce((s, x, i) => s + pmod.alpha[i] * dot(x, v), 0));
+  const predict = (pmod, v) => clip(pmod.pm + dot(pmod.w, v));
 
   return { load: m => { M = m; }, record, vector, fit, predict, cos, simMeta, tmdbScore: r => tmdbScore(r), clip };
 })();
