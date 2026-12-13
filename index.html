@@ -196,7 +196,7 @@ const idb = (() => {
   const tx = (m, f) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', m); const q = f(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
   return { get: k => tx('readonly', s => s.get(k)).catch(() => undefined), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => {}), clear: () => tx('readwrite', s => s.clear()).catch(() => {}) };
 })();
-const blank = () => ({ v: 1, profile: null, ratings: {}, watchlist: {}, together: {}, dismissed: {}, log: [], partner: null, filters: { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false }, view: 'cards' });
+const blank = () => ({ v: 1, profile: null, ratings: {}, watchlist: {}, together: {}, dismissed: {}, log: [], partner: null, queue: [], filters: { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false }, view: 'cards' });
 let S = blank();
 function load() { try { const x = JSON.parse(localStorage.getItem('watch_state')); if (x && x.v) S = Object.assign(blank(), x); } catch (e) {} }
 let saveT; function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('watch_state', JSON.stringify(S)); } catch (e) {} idb.set('state_backup', S); }, 150); }
@@ -545,7 +545,11 @@ async function renderRate() {
     <input type="file" id="nf" accept=".csv,text/csv"><div id="nfmsg" class="muted"></div>`;
   $('q').oninput = e => { clearTimeout(searchT); const q = e.target.value.trim(); if (q.length < 2) { $('sres').innerHTML = ''; return; } searchT = setTimeout(() => search(q), 300); };
   $('nf').onchange = e => importNetflix(e.target.files[0]);
-  if (!ONB) { try { ONB = await (await fetch('onboarding.json')).json(); } catch (e) { ONB = []; } }
+  if (!ONB) {
+    let base = []; try { base = await (await fetch('onboarding.json')).json(); } catch (e) {}
+    const q = (S.queue || []).map(k => ({ key: k, hint: 'From your Netflix history' }));
+    const qs = new Set(q.map(x => x.key)); ONB = [...q, ...base.filter(x => !qs.has(x.key))];
+  }
   drawOnb();
 }
 async function search(q) {
@@ -561,7 +565,7 @@ async function drawOnb() {
   const t = q[0];
   if (!t) { $('onb').innerHTML = '<p class="muted">All done here. Search above to rate anything else.</p>'; return; }
   const r = await detail(t.key, 30); if (!r) { S.dismissed['onb:' + t.key] = 1; return drawOnb(); }
-  $('onb').innerHTML = `<div class="card" style="position:relative;height:min(62vh,560px)" id="oc">${posterImg(r) || `<div class="noimg">${esc(r.title)}</div>`}
+  $('onb').innerHTML = `<div class="card" style="position:relative;height:clamp(300px,calc(100svh - 470px),560px)" id="oc">${posterImg(r) || `<div class="noimg">${esc(r.title)}</div>`}
     <div class="shade"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div>${t.hint ? `<div class="why">${esc(t.hint)}</div>` : ''}</div></div>
     <div class="nums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
     <div class="row2"><button class="btn ghost" id="oSkip">Haven't seen it</button></div>
@@ -591,6 +595,15 @@ async function importNetflix(file) {
     if (hit) { const k = hit.media_type + '-' + hit.id; if (!seen.has(k) && !S.ratings[k]) { seen.add(k); found++; ONB.unshift({ key: k, hint: 'From your Netflix history' }); } }
   }
   $('nfmsg').textContent = `Added ${found} titles from your history to Quick rate.`; drawOnb();
+}
+
+/* ---------- import ---------- */
+function mergeImport(d) {
+  let n = 0;
+  for (const [k, x] of Object.entries(d.ratings || {})) { if (!S.ratings[k] || (x.rated || 0) > (S.ratings[k].rated || 0)) { S.ratings[k] = x; n++; } }
+  for (const f of ['watchlist', 'together', 'dismissed']) Object.assign(S[f], d[f] || {});
+  if (Array.isArray(d.queue)) S.queue = [...new Set([...(d.queue), ...(S.queue || [])])];
+  ONB = null; return n;
 }
 
 /* ---------- Settings ---------- */
@@ -623,7 +636,7 @@ function renderSettings() {
   v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; save(); renderSettings(); idb.set('pool', null); });
   $('exp').onclick = () => download(`watch-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { app: 'watch', version: 1, exported: new Date().toISOString(), profile: { name: p.name, theme: p.theme, services: p.services }, ratings: S.ratings, watchlist: S.watchlist, together: S.together, dismissed: S.dismissed, log: S.log });
   $('imp').onclick = () => $('impF').click();
-  $('impF').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); let n = 0; for (const [k, x] of Object.entries(d.ratings || {})) { if (!S.ratings[k] || (x.rated || 0) > (S.ratings[k].rated || 0)) { S.ratings[k] = x; n++; } } for (const f of ['watchlist', 'together', 'dismissed']) Object.assign(S[f], d[f] || {}); save(); retrain(); toast(`Imported ${n} ratings`); } catch (err) { toast('That file could not be read.'); } };
+  $('impF').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.token) try { localStorage.setItem('watch_token', d.token); } catch (err) {} const n = mergeImport(d); save(); retrain(); toast(`Imported ${n} ratings${d.queue ? ` and ${d.queue.length} titles to rate` : ''}`); } catch (err) { toast('That file could not be read.'); } };
   $('cpy').onclick = async () => { try { await navigator.clipboard.writeText(tasteCode()); toast('Taste code copied'); } catch (e) { $('pc').value = tasteCode(); toast('Copy it from the box below'); } };
   $('pcSave').onclick = () => { try { const d = JSON.parse(decodeURIComponent(escape(atob($('pc').value.trim())))); S.partner = { name: d.n || 'Partner', ratings: Object.fromEntries(Object.entries(d.r).map(([k, s]) => [k, { score: s }])), code: $('pc').value.trim().slice(0, 40) }; PARTNER = null; save(); toast(`Using ${S.partner.name}'s taste`); renderSettings(); } catch (e) { toast('That code could not be read.'); } };
   if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderSettings(); };
@@ -642,11 +655,22 @@ function renderSetup() {
     <div class="field"><span>Streaming services you have</span><div class="chips" style="flex-wrap:wrap">${SERVICES.map(([id, n]) => `<button class="chip" data-s="${id}" aria-pressed="${p.services.includes(id)}">${n}</button>`).join('')}</div></div>
     <label class="field"><span>TMDB key (themoviedb.org → Settings → API → API Read Access Token or API Key)</span><input id="uT" type="password" value="${esc(token())}"></label>
     <div class="row2"><button class="btn wide" id="uGo">Start</button></div>
-    <p class="muted" style="font-size:14px">Have a file from Claude? <button id="uImp" style="text-decoration:underline">Import it</button> after starting, in Settings.</p>`;
+    <div class="row2"><button class="btn ghost wide" id="uImp">Set up from a file</button></div><input type="file" id="uImpF" accept=".json,application/json" class="hide">
+    <p class="muted" style="font-size:14px">Got a setup file from someone? Tap above and choose it.</p>`;
   S.profile = p; theme();
   v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { p.theme = b.dataset.t; theme(); renderSetup(); });
   v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; renderSetup(); });
-  $('uImp').onclick = () => toast('Tap Start first, then Settings → Import a file');
+  $('uImp').onclick = () => $('uImpF').click();
+  $('uImpF').onchange = async e => {
+    try {
+      const d = JSON.parse(await e.target.files[0].text());
+      if (d.token) try { localStorage.setItem('watch_token', d.token); } catch (err) {}
+      Object.assign(p, d.profile || {}); S.profile = p; mergeImport(d);
+      const ok = await tmdb('/configuration').catch(() => null);
+      if (!ok) { toast('The key in that file did not work. Paste one above.'); theme(); renderSetup(); return; }
+      save(); theme(); hello(); toast(`Welcome, ${p.name}`); go('rate'); boot();
+    } catch (err) { toast('That file could not be read.'); }
+  };
   $('uGo').onclick = async () => {
     p.name = $('uN').value.trim() || 'Me'; const t = $('uT').value.trim();
     if (!t) { toast('Paste your TMDB token first'); return; }
