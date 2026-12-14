@@ -813,7 +813,7 @@ async function search(q) {
   const hits = ((res && res.results) || []).filter(h => h.media_type === 'movie' || h.media_type === 'tv').slice(0, 10);
   if (!$('sres')) return;
   $('sres').innerHTML = hits.map(h => { const k = h.media_type + '-' + h.id, r = S.ratings[k]; return `<button class="rrow" data-k="${k}"><span class="n"></span>${h.poster_path ? `<img src="${IMG}w185${esc(h.poster_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(h.title || h.name)}</b><span class="s">${esc(((h.release_date || h.first_air_date || '').slice(0, 4)) + ' · ' + (h.media_type === 'tv' ? 'Series' : 'Movie'))}</span></span><span class="sc">${r && r.score ? r.score : ''}</span></button>`; }).join('') || '<div class="muted">No matches.</div>';
-  $('sres').querySelectorAll('.rrow').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) rateSheet(r, () => search(q)); });
+  $('sres').querySelectorAll('.rrow').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) openDetail(r); });   // detail sheet: Must watch, Maybe, Together, or I've seen it
 }
 const onbQueue = () => ONB.filter(t => !S.ratings[t.key] && !S.dismissed['onb:' + t.key] && !onbSkip.has(t.key));
 // One tap = one title. The next few titles are fetched ahead, so the card swaps the instant a score is tapped.
