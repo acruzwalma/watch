@@ -723,35 +723,43 @@ async function renderTogether() {
   v.innerHTML = `<div class="sec"><h2>Our list</h2><span class="muted">${ks.length} saved</span></div>
     ${ks.length ? `<div class="grid">${ks.map(k => tile(k, S.together[k])).join('')}</div>` : '<p class="muted">Tap "+ Together" on a suggestion before you save it, and it lands here for the two of you.</p>'}
     <div class="sec"><h2>Picks for both of you</h2></div>
-    ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it; anything either of you passed on is left out.</p><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
+    ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it; anything either of you passed on, or you've both seen, is left out.</p><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
       : `<p class="muted">Import your partner's taste code in Settings to get picks you'd both enjoy.</p><button class="btn ghost" id="goSet">Open Settings</button>`}`;
   bindTiles(v); if ($('goSet')) $('goSet').onclick = () => go('settings');
   if (!partner || !PM) return;
   if (!PARTNER || PARTNER.code !== partner.code) { const m = await fitPerson(partner.ratings, { passes: partner.passes || [], saved: partner.saved || {} }); PARTNER = m && Object.assign(m, { code: partner.code }); }
   if (VIEW !== 'together' || !$('joint')) return;
   if (!PARTNER) { $('joint').innerHTML = '<div class="empty">Could not read that taste code.</div>'; return; }
-  // candidates: live titles on your services, plus anything either of you saved
-  const extra = [...new Set([...Object.keys(S.watchlist), ...Object.keys(PARTNER.saved)])].filter(k => !mem.has(k));
+  // candidates: live titles on your services, anything either of you saved, and titles one of you has seen and liked
+  // (a rewatch for one, new for the other). Titles you have BOTH seen are never suggested.
+  const myName = (S.profile && S.profile.name) || 'Me', herName = partner.name || 'Partner';
+  const myScore = k => S.ratings[k] && S.ratings[k].score, herScore = k => partner.ratings[k] && partner.ratings[k].score;
+  const likedOnce = [...Object.keys(S.ratings).filter(k => myScore(k) >= PM.pm + 0.5 && !herScore(k)), ...Object.keys(partner.ratings).filter(k => herScore(k) >= PARTNER.pm + 0.5 && !myScore(k))];
+  const extra = [...new Set([...Object.keys(S.watchlist), ...Object.keys(PARTNER.saved), ...likedOnce])].filter(k => !mem.has(k));
   await warm(extra, 3); await Promise.all(extra.map(k => detail(k)));
   if (VIEW !== 'together' || !$('joint')) return;
   const recs = new Map(POOL.map(r => [r.key, r]));
-  for (const k of [...Object.keys(S.watchlist), ...Object.keys(PARTNER.saved)]) if (mem.has(k)) recs.set(k, mem.get(k));
+  for (const k of [...Object.keys(S.watchlist), ...Object.keys(PARTNER.saved), ...likedOnce]) if (mem.has(k)) recs.set(k, mem.get(k));
   // Each person's score is measured against their own scale (how far above their own average), so a tough
   // rater and a generous one count equally. A title either of you saved gets credit for that.
-  const z = (m, r, lvl) => { const x = (Engine.predict(m, vec(r)) - m.pm) / m.sd; return lvl === 'must' ? Math.max(x, 1.2) : lvl === 'maybe' ? Math.max(x, 0.5) : x; };
+  // For someone who has already seen a title, their real rating is used instead of a prediction.
+  const z = (m, r, lvl, seen) => { const x = ((seen || Engine.predict(m, vec(r))) - m.pm) / m.sd; return seen ? x : lvl === 'must' ? Math.max(x, 1.2) : lvl === 'maybe' ? Math.max(x, 0.5) : x; };
   const mine = k => S.watchlist[k] ? (S.watchlist[k].level === 'maybe' ? 'maybe' : 'must') : null;
   const cands = [...recs.values()].filter(r => {
     const k = r.key;
-    if (S.ratings[k] || partner.ratings[k]) return false;                       // one of you has seen it
+    const ma = myScore(k), mb = herScore(k);
+    if (ma && mb) return false;                                                 // you have both seen it
+    if (ma && ma < PM.pm + 0.5 || mb && mb < PARTNER.pm + 0.5) return false;    // the one who saw it didn't like it
     if (S.dismissed[k] || PARTNER.passed.has(k)) return false;                  // one of you passed on it
-    if (avoided(PM, r) || avoided(PARTNER, r)) return false;                    // a kind of title one of you keeps turning down
-    if (S.watchlist[k] || PARTNER.saved[k]) return true;
+    if (avoided(PM, r) && !ma || avoided(PARTNER, r) && !mb) return false;      // a kind of title one of you keeps turning down
+    if (S.watchlist[k] || PARTNER.saved[k] || ma || mb) return true;
     return r.vote_count >= 200 && (onMine(r).length || THEATERS.has(k));           // little-known titles score 'average' for everyone, which says nothing
-  }).map(r => { const a = Engine.predict(PM, vec(r)), b = Engine.predict(PARTNER, vec(r)), za = z(PM, r, mine(r.key)), zb = z(PARTNER, r, PARTNER.saved[r.key]);
-    return { r, a, b, fit: Math.min(za, zb) + 0.2 * Math.abs(za - zb), pred: (a + b) / 2 }; })   // the less keen person decides; the keener one breaks ties
+  }).map(r => { const sa = myScore(r.key), sb = herScore(r.key), a = sa || Engine.predict(PM, vec(r)), b = sb || Engine.predict(PARTNER, vec(r)), za = z(PM, r, mine(r.key), sa), zb = z(PARTNER, r, PARTNER.saved[r.key], sb);
+    return { r, a, b, sa, sb, fit: Math.min(za, zb) + 0.2 * Math.abs(za - zb), pred: (a + b) / 2 }; })   // the less keen person decides; the keener one breaks ties
     .sort((x, y) => y.fit - x.fit);
   const top = mmr(cands, c => c.fit, 25);
-  $('joint').innerHTML = top.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">You ${c.a.toFixed(1)} · ${esc(partner.name)} ${c.b.toFixed(1)}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('') || '<div class="empty">No joint picks yet.</div>';
+  const who = (n, p, seen) => seen ? `${n} has seen it (rated ${seen})` : `${n} ${p.toFixed(1)}`;
+  $('joint').innerHTML = top.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(who(myName, c.a, c.sa))} · ${esc(who(herName, c.b, c.sb))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('') || '<div class="empty">No joint picks yet.</div>';
   $('joint').querySelectorAll('.rrow').forEach(b => b.onclick = () => openKey(b.dataset.k));
 }
 async function renderLibrary() {
