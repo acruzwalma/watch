@@ -904,7 +904,7 @@ function renderSettings() {
     <div class="row2"><button class="btn ghost" id="tkSave">Save token</button><button class="btn ghost" id="refresh">Refresh suggestions now</button></div>
     <div class="sec"><h2>About</h2></div>
     <p class="muted" style="font-size:13px">Suggestions use a model fitted to your own ratings on this phone. Titles, posters and details come from TMDB; streaming availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-    <div class="row2"><button class="btn ghost" id="reset" style="color:var(--bad)">Erase everything on this phone</button></div>`;
+    <div class="row2"><button class="btn ghost" id="reset" style="color:var(--bad)">Reset app (clears your ratings and lists)</button></div>`;
   $('sN').onchange = e => { p.name = e.target.value.trim() || p.name; save(); hello(); };
   v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { p.theme = b.dataset.t; save(); theme(); renderSettings(); });
   v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; save(); renderSettings(); idb.set('pool', null); poolStale = true; });
@@ -916,7 +916,7 @@ function renderSettings() {
   if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderSettings(); };
   $('tkSave').onclick = () => { try { localStorage.setItem('watch_token', $('tk').value.trim()); } catch (e) {} toast('Token saved'); };
   $('refresh').onclick = async () => { go('foryou'); await buildPool(true); rank(); renderForYou(); };
-  $('reset').onclick = () => { $('sheetIn').innerHTML = `<div class="pad"><h2>Erase everything?</h2><p>This removes your ratings, lists and settings from this phone. Export first if you want a copy.</p><div class="row2"><button class="btn ghost" id="no">Keep it</button><button class="btn" id="yes" style="background:var(--bad)">Erase</button></div></div>`; $('sheet').classList.remove('hide'); $('no').onclick = closeSheet; $('yes').onclick = async () => { NOSAVE = true; try { localStorage.clear(); } catch (e) {} await idb.clear(); location.reload(); }; };
+  $('reset').onclick = () => { $('sheetIn').innerHTML = `<div class="pad"><h2>Reset the app?</h2><p>This clears your ratings, lists and settings in this app and starts setup again. Nothing else on your phone is touched. Export first if you want a copy.</p><div class="row2"><button class="btn ghost" id="no">Keep it</button><button class="btn" id="yes" style="background:var(--bad)">Reset app</button></div></div>`; $('sheet').classList.remove('hide'); $('no').onclick = closeSheet; $('yes').onclick = async () => { NOSAVE = true; try { localStorage.clear(); } catch (e) {} await idb.clear(); location.reload(); }; };
 }
 
 /* ---------- first run ---------- */
