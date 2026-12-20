@@ -700,7 +700,13 @@ function bindGenre(v, set) {
   v.querySelectorAll('[data-g]').forEach(b => b.onclick = () => set(b.dataset.g));
   const on = v.querySelector('.chips [aria-pressed=true]'); if (on && on.dataset.g !== 'all') on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
-let WLG = 'all', LIBG = 'all', LIBSORT = 'high';
+let WLG = 'all', LIBG = 'all', LIBSORT = 'high', WLT = 'all', LIBT = 'all';
+const inType = (o, t) => t === 'all' || (o.x.media || o.k.split('-')[0]) === t;
+function typeChips(all, cur) {
+  const n = m => all.filter(o => inType(o, m)).length;
+  return `<div class="chips" role="group" aria-label="Movies or TV">${[['all', 'Movies & TV', all.length], ['movie', 'Movies', n('movie')], ['tv', 'TV shows', n('tv')]].map(([k, l, c]) => `<button class="chip" data-t="${k}" aria-pressed="${cur === k}">${l} · ${c}</button>`).join('')}</div>`;
+}
+const bindType = (v, set) => v.querySelectorAll('.chips [data-t]').forEach(b => b.onclick = () => set(b.dataset.t));
 async function renderWatchlist() {
   const v = $('v-watchlist'), ks = Object.keys(S.watchlist);
   if (!ks.length) { v.innerHTML = '<div class="empty">Nothing saved yet. Swipe right on a suggestion for must watch, or down for maybe.</div>'; return; }
@@ -709,13 +715,14 @@ async function renderWatchlist() {
   const recs = await Promise.all(ks.map(k => detail(k)));
   if (VIEW !== 'watchlist') return;
   const all = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x);
-  if (!all.some(o => inGenre(o, WLG))) WLG = 'all';
-  const rows = all.filter(o => inGenre(o, WLG));
+  const typed = all.filter(o => inType(o, WLT));
+  if (!typed.some(o => inGenre(o, WLG))) WLG = 'all';
+  const rows = typed.filter(o => inGenre(o, WLG));
   const by = (a, b) => (b.pred ?? -1) - (a.pred ?? -1) || (b.x.t || 0) - (a.x.t || 0);
   const where = r => { const m = onMine(r); return m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; };
   const sect = (title, list) => list.length ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div><div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
-  v.innerHTML = `${genreChips(all, WLG)}<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
-  bindTiles(v); bindGenre(v, g => { WLG = g; renderWatchlist(); });
+  v.innerHTML = `${typeChips(all, WLT)}${genreChips(typed, WLG)}<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
+  bindTiles(v); bindGenre(v, g => { WLG = g; renderWatchlist(); }); bindType(v, t => { WLT = t; renderWatchlist(); });
 }
 async function renderTogether() {
   const v = $('v-together'), ks = Object.keys(S.together);
@@ -770,11 +777,12 @@ async function renderLibrary() {
   const recs = await Promise.all(ks.map(k => detail(k, 30)));
   if (VIEW !== 'library') return;
   const all = ks.map((k, i) => ({ k, x: S.ratings[k], r: recs[i] }));
-  if (!all.some(o => inGenre(o, LIBG))) LIBG = 'all';
+  const typed = all.filter(o => inType(o, LIBT));
+  if (!typed.some(o => inGenre(o, LIBG))) LIBG = 'all';
   const recent = (a, b) => (b.x.rated || 0) - (a.x.rated || 0);
   const by = { high: (a, b) => b.x.score - a.x.score || recent(a, b), low: (a, b) => a.x.score - b.x.score || recent(a, b), recent }[LIBSORT];
-  const rows = all.filter(o => inGenre(o, LIBG)).sort(by), wip = rows.filter(o => o.x.progress);
-  v.innerHTML = `${genreChips(all, LIBG)}
+  const rows = typed.filter(o => inGenre(o, LIBG)).sort(by), wip = rows.filter(o => o.x.progress);
+  v.innerHTML = `${typeChips(all, LIBT)}${genreChips(typed, LIBG)}
     ${wip.length ? `<div class="sec"><h2>In progress</h2></div><div class="grid">${wip.map(o => tile(o.k, o.x, `<span class="s">On S${esc(o.x.progress.s || '?')} E${esc(o.x.progress.e || '?')}</span>`)).join('')}</div>` : ''}
     <div class="sec"><h2>Rated <span class="muted" style="font:400 15px var(--bf)">${rows.length}</span></h2>
       <select class="chip" id="libSort" aria-label="Sort by"><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="recent">Recently rated</option></select></div>
@@ -783,7 +791,7 @@ async function renderLibrary() {
   $('libSort').value = LIBSORT; $('libSort').onchange = e => { LIBSORT = e.target.value; renderLibrary(); };
   v.querySelectorAll('.tile').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) rateSheet(r, renderLibrary); });
   $('moreRate').onclick = () => go('rate');
-  bindGenre(v, g => { LIBG = g; renderLibrary(); });
+  bindGenre(v, g => { LIBG = g; renderLibrary(); }); bindType(v, t => { LIBT = t; renderLibrary(); });
 }
 
 /* ---------- Rate & search (also first-run onboarding) ---------- */
@@ -791,7 +799,7 @@ let ONB = null, searchT, onbCur = null, onbShownAt = 0;
 const onbSkip = new Set(), onbLoading = new Set();
 async function renderRate() {
   const v = $('v-rate');
-  v.innerHTML = `<label class="field"><span>Search any movie or show to rate it</span><input id="q" type="search" placeholder="Title" autocomplete="off"></label><div id="sres" class="rank"></div>
+  v.innerHTML = `<label class="field"><span>Search a movie, show, actor or actress</span><input id="q" type="search" placeholder="Title or name" autocomplete="off"></label><div id="sres" class="rank"></div>
     <div class="sec"><h2>Quick rate</h2><span class="muted" id="onbc"></span></div>
     <div id="onb"><div class="card q" id="oc"></div>
       <div class="nums" id="onbNums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
@@ -816,12 +824,38 @@ async function renderRate() {
   }
   drawOnb();
 }
+const titleRow = h => { const k = h.media_type + '-' + h.id, r = S.ratings[k], w = S.watchlist[k];
+  return `<button class="rrow" data-k="${k}"><span class="n"></span>${h.poster_path ? `<img src="${IMG}w185${esc(h.poster_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(h.title || h.name)}</b><span class="s">${esc([((h.release_date || h.first_air_date || '').slice(0, 4)), h.media_type === 'tv' ? 'Series' : 'Movie', h.character ? 'as ' + h.character : h.job || ''].filter(Boolean).join(' · '))}</span>${w ? `<span class="s">${w.level === 'maybe' ? 'On your list: maybe' : 'On your list: must watch'}</span>` : ''}</span><span class="sc">${r && r.score ? r.score : ''}</span></button>`; };
+const bindTitleRows = el => el.querySelectorAll('.rrow[data-k]').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) openDetail(r); });   // detail sheet: Must watch, Maybe, Together, or I've seen it
+let searchSeq = 0;
 async function search(q) {
+  const seq = ++searchSeq;
   const res = await tmdb('/search/multi', { query: q, include_adult: 'false', language: 'en-US' });
-  const hits = ((res && res.results) || []).filter(h => h.media_type === 'movie' || h.media_type === 'tv').slice(0, 10);
-  if (!$('sres')) return;
-  $('sres').innerHTML = hits.map(h => { const k = h.media_type + '-' + h.id, r = S.ratings[k]; return `<button class="rrow" data-k="${k}"><span class="n"></span>${h.poster_path ? `<img src="${IMG}w185${esc(h.poster_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(h.title || h.name)}</b><span class="s">${esc(((h.release_date || h.first_air_date || '').slice(0, 4)) + ' · ' + (h.media_type === 'tv' ? 'Series' : 'Movie'))}</span></span><span class="sc">${r && r.score ? r.score : ''}</span></button>`; }).join('') || '<div class="muted">No matches.</div>';
-  $('sres').querySelectorAll('.rrow').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) openDetail(r); });   // detail sheet: Must watch, Maybe, Together, or I've seen it
+  if (seq !== searchSeq || !$('sres')) return;
+  const all = (res && res.results) || [];
+  const people = all.filter(h => h.media_type === 'person' && (h.known_for || []).length).slice(0, 3);
+  const titles = all.filter(h => h.media_type === 'movie' || h.media_type === 'tv').slice(0, 10);
+  $('sres').innerHTML = people.map(p => `<button class="rrow" data-p="${p.id}"><span class="n"></span>${p.profile_path ? `<img src="${IMG}w185${esc(p.profile_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(p.name)}</b><span class="s">${esc(p.known_for_department === 'Acting' ? 'Actor' : p.known_for_department || 'Person')} · ${esc((p.known_for || []).map(k => k.title || k.name).slice(0, 3).join(', '))}</span><span class="s">See everything they're in →</span></span><span class="sc"></span></button>`).join('')
+    + titles.map(titleRow).join('') || '<div class="muted">No matches.</div>';
+  bindTitleRows($('sres'));
+  $('sres').querySelectorAll('.rrow[data-p]').forEach(b => b.onclick = () => personCredits(+b.dataset.p, b.querySelector('b').textContent, q));
+}
+// Everything an actor (or director) is in, most popular first; rated titles show your score
+async function personCredits(id, name, q) {
+  const seq = ++searchSeq;
+  $('sres').innerHTML = `<div class="muted">Loading ${esc(name)}'s movies and shows…</div>`;
+  const res = await tmdb(`/person/${id}/combined_credits`, { language: 'en-US' });
+  if (seq !== searchSeq || !$('sres')) return;
+  const seen = new Map();
+  for (const c of [...((res && res.cast) || []), ...((res && res.crew) || []).filter(c => c.job === 'Director' || c.job === 'Creator')]) {
+    if (c.media_type !== 'movie' && c.media_type !== 'tv') continue;
+    if (c.media_type === 'tv' && (c.genre_ids || []).some(g => g === 10767 || g === 10763)) continue;   // talk shows and news: guest spots, not roles
+    const k = c.media_type + '-' + c.id; if (!seen.has(k)) seen.set(k, c);
+  }
+  const list = [...seen.values()].filter(c => (c.vote_count || 0) >= 1 || (c.release_date || c.first_air_date || '') >= new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10)).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 200);
+  $('sres').innerHTML = `<button class="chip" id="backQ">← Back to results</button><div class="sec" style="margin-top:12px"><h2>${esc(name)}</h2><span class="muted">${list.length} titles</span></div>` + (list.map(titleRow).join('') || '<div class="muted">No movies or shows found.</div>');
+  $('backQ').onclick = () => search(q);
+  bindTitleRows($('sres'));
 }
 const onbQueue = () => ONB.filter(t => !S.ratings[t.key] && !S.dismissed['onb:' + t.key] && !onbSkip.has(t.key));
 // One tap = one title. The next few titles are fetched ahead, so the card swaps the instant a score is tapped.
