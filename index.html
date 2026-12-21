@@ -1045,8 +1045,7 @@ function renderSettings() {
   v.innerHTML = `<label class="field"><span>Name</span><input id="sN" value="${esc(p.name)}"></label>
     <div class="field"><span>Colors</span><div class="chips"><button class="chip" data-t="midnight" aria-pressed="${p.theme === 'midnight'}">Midnight & olive</button><button class="chip" data-t="rose" aria-pressed="${p.theme === 'rose'}">Rose & cream</button></div></div>
     <div class="field"><span>Your streaming services</span><div class="chips" style="flex-wrap:wrap">${SERVICES.map(([id, n]) => `<button class="chip" data-s="${id}" aria-pressed="${p.services.includes(id)}">${n}</button>`).join('')}</div></div>
-    <div class="sec"><h2>Send to Claude</h2></div>
-    <p class="muted">Saves your ratings, watchlist and the app's prediction log as a file. Attach it in your chat with Claude to update the app or check how well suggestions are doing.</p>
+    <div class="sec"><h2>Your data</h2></div>
     <div class="row2"><button class="btn" id="exp">Export my data</button><button class="btn ghost" id="imp">Import a file</button></div><input type="file" id="impF" accept=".json,application/json" class="hide">
     <div class="sec"><h2>Watch together</h2></div>
     <p class="muted">Share your taste code with your partner, and paste theirs here for joint picks. It holds only your ratings.</p>
