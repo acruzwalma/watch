@@ -223,7 +223,7 @@ const idb = (() => {
   return { get: k => tx('readonly', s => s.get(k)).catch(() => undefined), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => {}), clear: () => tx('readwrite', s => s.clear()).catch(() => {}),
     many: keys => open().then(db => new Promise(res => { const out = new Array(keys.length); if (!keys.length) return res(out); const t = db.transaction('kv', 'readonly'), st = t.objectStore('kv'); keys.forEach((k, i) => { st.get(k).onsuccess = e => { out[i] = e.target.result; }; }); t.oncomplete = () => res(out); t.onerror = () => res(out); })).catch(() => []) };
 })();
-const blank = () => ({ v: 1, profile: null, ratings: {}, watchlist: {}, together: {}, dismissed: {}, log: [], partner: null, queue: [], filters: { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false }, view: 'cards' });
+const blank = () => ({ v: 1, profile: null, ratings: {}, watchlist: {}, together: {}, dismissed: {}, seen: {}, log: [], partner: null, queue: [], filters: { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false }, view: 'cards' });
 let S = blank();
 function load() { try { const x = JSON.parse(localStorage.getItem('watch_state')); if (x && x.v) S = Object.assign(blank(), x); } catch (e) {} }
 let saveT = 0, NOSAVE = false;
@@ -381,7 +381,7 @@ function hideProg() { $('loading').classList.add('hide'); }
 /* ---------- ranking ---------- */
 function passes(r) {
   const f = S.filters;
-  if (S.ratings[r.key] || S.dismissed[r.key] || S.watchlist[r.key]) return false;
+  if (S.ratings[r.key] || S.dismissed[r.key] || S.watchlist[r.key] || (S.seen && S.seen[r.key])) return false;
   if (avoided(PM, r)) return false;
   if (f.media !== 'all' && r.media !== f.media) return false;
   if (f.services && !onMine(r).length && !THEATERS.has(r.key) && !SOON.has(r.key)) return false;
@@ -807,9 +807,12 @@ async function renderRate() {
       <p class="muted" style="text-align:center;font-size:13px">Tap a score, or swipe the poster left if you haven't seen it. Rate at least 30 so suggestions get good; 60+ is better.</p></div>
     <p class="muted hide" id="onbDone">All done here. Search above to rate anything else.</p>
     <div class="sec"><h2>Import Netflix history</h2></div><p class="muted">Netflix.com → Account → Profile → Viewing activity → Download all. Your history is matched on this phone and only adds those titles to Quick rate.</p>
-    <input type="file" id="nf" accept=".csv,text/csv"><div id="nfmsg" class="muted"></div>`;
+    <input type="file" id="nf" accept=".csv,text/csv"><div id="nfmsg" class="muted"></div>
+    <div class="sec"><h2>Import Letterboxd</h2></div><p class="muted">On letterboxd.com: Settings → Data → Export your data. Choose the ZIP it downloads (or its ratings.csv, watched.csv or watchlist.csv). Your star ratings become 1–10 ratings here, films you logged without a rating are marked seen, and your Letterboxd watchlist is added as Maybe. Ratings you already gave in this app are kept.</p>
+    <input type="file" id="lb" accept=".zip,.csv,application/zip,text/csv" multiple><div id="lbmsg" class="muted"></div>`;
   $('q').oninput = e => { clearTimeout(searchT); const q = e.target.value.trim(); if (q.length < 2) { $('sres').innerHTML = ''; return; } searchT = setTimeout(() => search(q), 300); };
   $('nf').onchange = e => importNetflix(e.target.files[0]);
+  $('lb').onchange = e => importLetterboxd([...e.target.files]);
   $('onbNums').querySelectorAll('button').forEach(b => b.onclick = () => onbPick(+b.dataset.n));
   $('oSkip').onclick = () => onbPick(0);
   $('toPicks').onclick = () => go('foryou', true);
@@ -905,11 +908,95 @@ async function importNetflix(file) {
   save(); if ($('nfmsg')) $('nfmsg').textContent = `Added ${found} titles from your history to Quick rate.`; onbCur = null; drawOnb();
 }
 
+/* ---------- Letterboxd import ---------- */
+// CSV with quoted fields (titles can contain commas and quotes)
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim());
+  return rows.filter(r => r.some(x => x.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}
+// Minimal ZIP reader (stored or deflated entries), using the browser's own decompressor
+async function readZip(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  let e = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('not a zip');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {}, dec = new TextDecoder();
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!/\.csv$/i.test(name)) continue;
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = buf.subarray(start, start + size);
+    if (method === 0) out[name] = dec.decode(data);
+    else if (method === 8) { if (typeof DecompressionStream === 'undefined') throw new Error('nodecomp'); out[name] = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+  }
+  return out;
+}
+const lbNorm = s => norm(s).replace(/^the /, '');
+async function matchFilm(name, year) {
+  const pick = res => { const hs = ((res && res.results) || []); return hs.find(h => lbNorm(h.title || '') === lbNorm(name) || lbNorm(h.original_title || '') === lbNorm(name)) || null; };
+  let h = year ? pick(await tmdb('/search/movie', { query: name, primary_release_year: year, include_adult: 'false' })) : null;
+  if (!h && year) { const r = await tmdb('/search/movie', { query: name, year: year, include_adult: 'false' }); h = pick(r) || (r && r.results && r.results.length === 1 ? r.results[0] : null); }
+  if (!h) { const r = await tmdb('/search/movie', { query: name, include_adult: 'false' }); h = pick(r); if (h && year && Math.abs(+((h.release_date || '').slice(0, 4)) - +year) > 1) h = null; }
+  return h;
+}
+async function importLetterboxd(files) {
+  const msg = t => { if ($('lbmsg')) $('lbmsg').textContent = t; };
+  if (!files.length) return;
+  msg('Reading…');
+  let csv = {};
+  try {
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name) || f.type.includes('zip')) Object.assign(csv, await readZip(f));
+      else csv[f.name] = await f.text();
+    }
+  } catch (e) { msg(e.message === 'nodecomp' ? 'This phone can\'t open the ZIP. Unzip it in the Files app and choose ratings.csv, watched.csv and watchlist.csv instead.' : 'That file could not be read. Choose the ZIP from Letterboxd, or its CSV files.'); return; }
+  const base = n => n.split('/').pop().toLowerCase(), top = n => !n.includes('/') || /^[^/]+\/[^/]+$/.test(n) && !/^(deleted|orphaned|lists|likes)\//i.test(n);
+  const pickFile = want => Object.keys(csv).filter(n => base(n) === want && top(n)).map(n => parseCSV(csv[n])).flat();
+  let ratings = pickFile('ratings.csv'), watched = pickFile('watched.csv'), watchlist = pickFile('watchlist.csv');
+  if (!ratings.length && !watched.length && !watchlist.length) {   // CSVs renamed by the phone: tell them apart by their columns
+    for (const t of Object.values(csv)) { const rows = parseCSV(t); if (!rows.length || !('Name' in rows[0])) continue; if ('Rating' in rows[0]) ratings = ratings.concat(rows); else watched = watched.concat(rows); }
+  }
+  const films = new Map(); const key = r => (r.Name || '') + '|' + (r.Year || '');
+  for (const r of watched) films.set(key(r), { name: r.Name, year: r.Year, date: r.Date });
+  for (const r of ratings) { const v = parseFloat(r.Rating); const f = films.get(key(r)) || { name: r.Name, year: r.Year }; f.stars = v; f.date = r.Date || f.date; films.set(key(r), f); }
+  const wl = new Map(); for (const r of watchlist) if (!films.has(key(r))) wl.set(key(r), { name: r.Name, year: r.Year, date: r.Date, list: true });
+  const all = [...films.values(), ...wl.values()].filter(f => f.name);
+  if (!all.length) { msg('No films found in that file.'); return; }
+  let done = 0, nr = 0, ns = 0, nw = 0, kept = 0; const missed = [];
+  const one = async f => {
+    const h = await matchFilm(f.name, f.year).catch(() => null); done++;
+    if (done % 5 === 0 || done === all.length) msg(`Matching ${done} of ${all.length} films…`);
+    if (!h) { missed.push(f.name + (f.year ? ` (${f.year})` : '')); return; }
+    const k = 'movie-' + h.id, when = f.date ? Date.parse(f.date) || Date.now() : Date.now();
+    const sn = { title: h.title, media: 'movie', year: (h.release_date || '').slice(0, 4), poster: h.poster_path || null, t: when };
+    if (f.list) { if (!S.ratings[k] && !S.watchlist[k]) { S.watchlist[k] = { ...sn, level: 'maybe' }; nw++; } return; }
+    if (f.stars > 0) {
+      if (S.ratings[k] && S.ratings[k].score) { kept++; return; }
+      S.ratings[k] = { ...sn, score: Math.max(1, Math.min(10, Math.round(f.stars * 2))), rated: when, from: 'letterboxd' }; nr++;
+      delete S.watchlist[k]; delete S.together[k];
+    } else if (!S.ratings[k]) { S.seen = S.seen || {}; S.seen[k] = when; ns++; }
+  };
+  const q = all.slice(); await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) await one(q.shift()); }));
+  save(); markDirty(); ONB = null;
+  msg(`Done: ${nr} ratings added, ${ns} films marked seen, ${nw} added to your watchlist as Maybe${kept ? `, ${kept} you'd already rated here kept as they were` : ''}.` + (missed.length ? ` Couldn't match ${missed.length}: ${missed.slice(0, 8).join(', ')}${missed.length > 8 ? '…' : ''}.` : ''));
+}
+
 /* ---------- import ---------- */
 function mergeImport(d) {
   let n = 0;
   for (const [k, x] of Object.entries(d.ratings || {})) { if (!S.ratings[k] || (x.rated || 0) > (S.ratings[k].rated || 0)) { S.ratings[k] = x; n++; } }
-  for (const f of ['watchlist', 'together', 'dismissed']) Object.assign(S[f], d[f] || {});
+  S.seen = S.seen || {};
+  for (const f of ['watchlist', 'together', 'dismissed', 'seen']) Object.assign(S[f], d[f] || {});
   if (Array.isArray(d.queue)) S.queue = [...new Set([...(d.queue), ...(S.queue || [])])];
   ONB = null; return n;
 }
@@ -942,7 +1029,7 @@ function renderSettings() {
   $('sN').onchange = e => { p.name = e.target.value.trim() || p.name; save(); hello(); };
   v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { p.theme = b.dataset.t; save(); theme(); renderSettings(); });
   v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; save(); renderSettings(); idb.set('pool', null); poolStale = true; });
-  $('exp').onclick = () => download(`watch-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { app: 'watch', version: 1, exported: new Date().toISOString(), profile: { name: p.name, theme: p.theme, services: p.services }, ratings: S.ratings, watchlist: S.watchlist, together: S.together, dismissed: S.dismissed, log: S.log });
+  $('exp').onclick = () => download(`watch-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { app: 'watch', version: 1, exported: new Date().toISOString(), profile: { name: p.name, theme: p.theme, services: p.services }, ratings: S.ratings, watchlist: S.watchlist, together: S.together, dismissed: S.dismissed, seen: S.seen || {}, log: S.log });
   $('imp').onclick = () => $('impF').click();
   $('impF').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.token) try { localStorage.setItem('watch_token', d.token); } catch (err) {} const n = mergeImport(d); save(); retrain(); toast(`Imported ${n} ratings${d.queue ? ` and ${d.queue.length} titles to rate` : ''}`); } catch (err) { toast('That file could not be read.'); } };
   $('cpy').onclick = async () => { try { await navigator.clipboard.writeText(tasteCode()); toast('Taste code copied'); } catch (e) { $('pc').value = tasteCode(); toast('Copy it from the box below'); } };
