@@ -263,6 +263,23 @@ async function detail(key, maxAgeDays = 3) {
   if (!d) { if (c) { mem.set(key, c.r); return c.r; } return null; }
   const r = Engine.record(d, media); mem.set(key, r); idb.set('d:' + key, { t: Date.now(), r }); return r;
 }
+// Trailer: TMDB lists each title's videos; take the best official YouTube trailer (a teaser if there is none).
+const vmem = new Map();
+async function trailer(key) {
+  if (vmem.has(key)) return vmem.get(key);
+  const c = await idb.get('v:' + key);
+  if (c && (Date.now() - c.t) / 864e5 < 7) { vmem.set(key, c.v); return c.v; }
+  const [media, id] = key.split('-');
+  const d = await tmdb(`/${media}/${id}/videos`, { language: 'en-US', include_video_language: 'en,null' }).catch(() => null);
+  if (!d) return c ? c.v : null;
+  const kind = v => v.type === 'Trailer' ? 2 : v.type === 'Teaser' ? 1 : 0;
+  const vids = (d.results || []).filter(v => v.site === 'YouTube' && /^[\w-]{6,20}$/.test(v.key || '') && kind(v));
+  const when = v => Date.parse(v.published_at || '') || 0;
+  // a film's newest trailer is usually its main one; for a series the earliest introduces the show
+  vids.sort((a, b) => kind(b) - kind(a) || (b.official ? 1 : 0) - (a.official ? 1 : 0) || (media === 'tv' ? when(a) - when(b) : when(b) - when(a)));
+  const v = vids.length ? { key: vids[0].key, name: vids[0].name || 'Trailer' } : false;
+  vmem.set(key, v); idb.set('v:' + key, { t: Date.now(), v }); return v;
+}
 // read many cached titles in one go (one database round trip instead of hundreds)
 async function warm(keys, maxAgeDays) { const need = keys.filter(k => !mem.has(k)); const got = await idb.many(need.map(k => 'd:' + k)); got.forEach((c, i) => { if (c && (Date.now() - c.t) / 864e5 < maxAgeDays) mem.set(need[i], c.r); }); }
 const vcache = new Map();
@@ -622,6 +639,7 @@ function openDetail(r, c) {
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button></div>
    <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
    ${pred ? `<p><b>${pred.toFixed(1)}</b> predicted for you · ${esc(why(PM, vec(r), r))}${r.vote_count ? ` · TMDB ${r.vote_avg.toFixed(1)} (${r.vote_count.toLocaleString()} votes)` : ''}</p>` : ''}
+   <div id="dTr" data-k="${esc(k)}"></div>
    <p>${esc(r.overview)}</p>
    ${r.makers.length ? `<p class="muted">${r.media === 'movie' ? 'Directed by' : 'Created by'} ${esc(r.makers.slice(0, 2).join(', '))}</p>` : ''}
    ${r.cast.length ? `<p class="muted">With ${esc(r.cast.slice(0, 5).join(', '))}</p>` : ''}
@@ -642,6 +660,21 @@ function openDetail(r, c) {
     QUEUE = QUEUE.filter(x => x.r.key !== k); save(); toast(level === 'must' ? 'Saved as must watch' : 'Saved as maybe'); refresh();
   };
   $('sx').onclick = closeSheet;
+  trailer(k).then(v => {
+    const el = $('dTr'); if (!v || !el || el.dataset.k !== k) return;
+    const yt = `https://www.youtube.com/watch?v=${v.key}`;
+    el.innerHTML = `<div class="row2" style="align-items:center"><button class="btn" id="dPlay">▶ Watch trailer</button><a href="${yt}" target="_blank" rel="noopener" class="muted" style="color:inherit;font-size:14px">Open in YouTube</a></div>`;
+    $('dPlay').onclick = () => {
+      const hero = $('sheetIn').querySelector('.hero'); if (!hero) return;
+      hero.querySelectorAll('img').forEach(i => i.remove());
+      const f = document.createElement('iframe');
+      f.src = `https://www.youtube-nocookie.com/embed/${v.key}?autoplay=1&playsinline=1&rel=0`;
+      f.title = v.name; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+      f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
+      hero.prepend(f); $('sheetIn').scrollTop = 0; $('sheet').scrollTop = 0;
+      $('dPlay').textContent = '▶ Playing above';
+    };
+  });
   $('dW').onclick = () => setLevel('must');
   $('dM').onclick = () => setLevel('maybe');
   $('dT').onclick = () => {
