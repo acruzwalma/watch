@@ -1,0 +1,51 @@
+# Watch — project brief for Claude Code
+
+Personal movie and TV suggestion app, live at https://acruzwalma.github.io/watch (GitHub Pages, served from the `main` branch of `acruzwalma/watch`). Owner: Alex. A second profile, Sam, runs the same app on her own phone with her own data. Alex's brothers also use it with Alex's TMDB key.
+
+## Ground rules
+
+- **Free only.** TMDB API (non-commercial), JustWatch data via TMDB, no paid APIs, no logins to streaming services, nothing that calls Claude or any LLM per use.
+- **Public repo.** Never commit the TMDB token, anyone's ratings, Netflix or Letterboxd exports, or exported backups. All personal data lives only in each phone's browser storage.
+- **Don't change the UI unless asked.** When the request is about recommendations or a bug, keep layout, buttons and wording as they are.
+- **Themes:** Alex = midnight blue with olive accents ("midnight"); Sam = rose gold/pink with beige and white ("rose"). Large posters, swipe gestures, full screen by default with a home screen that shows the tabs.
+- Changes go live when they reach `main`. Pages usually updates within a few minutes. Bump the cache name in `sw.js` only if you change the list of cached files (the worker is network-first for same-origin files).
+
+## Files
+
+- `index.html`: the whole app (HTML, CSS and JS in one file, about 95 KB).
+- `engine.js`: the recommender: `record()` turns a TMDB detail response into a record (genres, keywords, cast, makers, networks, providers, `theat` = latest US theatrical date), `vector()` makes its feature vector, `fit(rated, implicit, kfn)` fits the model, `predict` = clip(pm + w·v). Also `dot`, `cos`, `simMeta`.
+- `model.json` (1.6 MB): vocabulary and IDF weights for the content model.
+- `onboarding.json`: popular titles shown in Quick rate for new users.
+- `sw.js`, `manifest.json`, `manifest-rose.json`, `icon-*.png`: PWA bits. `?icon=rose` on the link picks the rose icon and manifest before setup.
+
+## How suggestions work (proven before the UI was built)
+
+- **Content model only in the app:** TF-IDF on TMDB metadata tokens plus overview (weight 0.5), plus a TMDB-score feature (×0.6, shrunk toward 6.5 with a 20-vote prior), dual-form ridge regression (λ = 0.1), fitted on the phone to that person's 1–10 ratings. On Alex's 65 ratings it beat a popularity baseline (RMSE 1.60 vs 1.83, won 96% of 200 random splits). A MovieLens matrix-factorization model was tested offline but is **not** shipped; adding it would be a separate project.
+- **Swipes as implicit feedback:** pass −1.9, maybe +0.4, must +1.9 relative to the person's average, weight 0.5, up to 250 passes.
+- **Category avoidance (`findAvoid`):** binomial test, p < 0.1, at least 4 negative signals (for example anime is dropped after 3 no's with no yes).
+- **Variety:** MMR re-rank with metadata-only cosine similarity, penalty 2.2.
+- **Blind baseline:** every 4th card is a popularity-baseline pick; the log records predicted score, baseline score, source, action and the later rating, so the model can be checked against the baseline.
+- **Together tab:** each person's score becomes z relative to their own mean/sd; rank by `min(za, zb) + 0.2·|za − zb|`. Excluded: anything either passed on, categories either avoids, titles with < 200 TMDB votes unless one saved it, titles both have seen, titles the one who saw it didn't like (below their average + 0.5). If one has seen it, their real rating replaces the prediction and the card says "<Name> has seen it (rated N)". The partner's data comes from a pasted taste code (base64 JSON `{n, r: ratings, p: passes, w: saved {m|y}}`).
+- **"Because you rated…" line (`why`)** only cites shared `m:(genre|kw|cast|maker|net)_` tokens with overlap ≥ 0.06; otherwise it says the pick is highly rated or a wider pick. Never credit the TMDB-score feature to a rating.
+
+## Data on the phone
+
+- `localStorage`: `watch_state` (profile, ratings, watchlist with `level` must/maybe, together, dismissed, seen, log, partner, queue, filters) and `watch_token` (TMDB token).
+- IndexedDB `watch`, store `kv`: detail cache `d:<key>`, trailer cache `v:<key>`, candidate `pool`.
+- Keys look like `movie-27205` or `tv-95396`.
+- TMDB calls use `api_key` derived from the JWT's `aud`, so there's no CORS preflight.
+
+## Features (where to look in index.html)
+
+- Tabs: For you (swipe cards), Watchlist (sorted by predicted score; Must watch / Maybe; Movies/TV and genre filters), Together, Watched (sorted by rating, filters, "Rate more titles" at the top), Settings. Rate & search opens from the search button or "Rate more titles".
+- Search (`search`, `personCredits`): titles plus actors/actresses/directors; tapping a person lists their work.
+- Detail page (`openDetail`): where to stream, In theaters badge (within 75 days), Watch trailer (`trailer()`, best official YouTube trailer, plays in place of the backdrop, plus Open in YouTube).
+- Settings → Your data: Export my data (JSON backup) and Import a file, which detects a backup JSON, a Netflix viewing-history CSV (`importNetflix`, titles go to Quick rate) or a Letterboxd ZIP/CSVs (`importLetterboxd`: stars ×2 become ratings, unrated logs become `seen`, watchlist becomes Maybe; existing app ratings are kept).
+
+## Testing
+
+There is no build step. Serve the folder locally (`python3 -m http.server 8000`) and test in a browser at a phone-sized viewport (390×844), ideally with Playwright and service workers blocked. Live TMDB data needs a token: ask Alex for it and pass it through an environment variable; never write it into a file in this repo. After any change, check: cards load and swipe, rating taps register once, Watchlist/Watched sorting and filters, Together, search (title and actor), the detail page, Export/Import, both themes, and no console errors.
+
+## Future ideas the owner has mentioned
+
+- More than two people on the Together list.
