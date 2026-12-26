@@ -139,6 +139,7 @@ body.full .toast{bottom:auto;top:calc(66px + var(--safe-t))}
 .rrow b{display:block;font-size:16px;line-height:1.25}
 .rrow .s{font-size:13px;color:var(--mute)}
 .rrow .sc{font:800 20px var(--bf);color:var(--acc2)}
+.rrow .sc.pct{font-size:15px;white-space:nowrap}
 html[data-theme=rose] .rrow .sc{color:var(--acc)}
 </style>
 <main class="view" id="v-foryou">
@@ -297,16 +298,16 @@ async function tmdb(path, params = {}) {
     return null;
   } finally { inflight--; const w = waiters.shift(); if (w) w(); }
 }
-const mem = new Map();
+const mem = new Map(), memT = new Map();   // memT: when each record was fetched
 async function detail(key, maxAgeDays = 3) {
-  if (mem.has(key)) return mem.get(key);
+  if (mem.has(key) && (Date.now() - (memT.get(key) || 0)) / 864e5 < maxAgeDays) return mem.get(key);
   const c = await idb.get('d:' + key);
-  if (c && (Date.now() - c.t) / 864e5 < maxAgeDays) { mem.set(key, c.r); return c.r; }
+  if (c && c.r.recs && (Date.now() - c.t) / 864e5 < maxAgeDays) { mem.set(key, c.r); memT.set(key, c.t); return c.r; }   // records saved before `recs` existed are fetched again once
   const [media, id] = key.split('-');
-  const extra = media === 'movie' ? 'keywords,credits,watch/providers,release_dates' : 'keywords,aggregate_credits,watch/providers,content_ratings';
+  const extra = (media === 'movie' ? 'keywords,credits,watch/providers,release_dates' : 'keywords,aggregate_credits,watch/providers,content_ratings') + ',recommendations';
   const d = await tmdb(`/${media}/${id}`, { append_to_response: extra, language: 'en-US' });
-  if (!d) { if (c) { mem.set(key, c.r); return c.r; } return null; }
-  const r = Engine.record(d, media); mem.set(key, r); idb.set('d:' + key, { t: Date.now(), r }); return r;
+  if (!d) { if (mem.has(key)) return mem.get(key); if (c) { mem.set(key, c.r); memT.set(key, c.t); return c.r; } return null; }
+  const r = Engine.record(d, media); mem.set(key, r); memT.set(key, Date.now()); vcache.delete(key); idb.set('d:' + key, { t: Date.now(), r }); return r;
 }
 // Trailer: TMDB lists each title's videos; take the best official YouTube trailer (a teaser if there is none).
 const vmem = new Map();
@@ -326,7 +327,7 @@ async function trailer(key) {
   vmem.set(key, v); idb.set('v:' + key, { t: Date.now(), v }); return v;
 }
 // read many cached titles in one go (one database round trip instead of hundreds)
-async function warm(keys, maxAgeDays) { const need = keys.filter(k => !mem.has(k)); const got = await idb.many(need.map(k => 'd:' + k)); got.forEach((c, i) => { if (c && (Date.now() - c.t) / 864e5 < maxAgeDays) mem.set(need[i], c.r); }); }
+async function warm(keys, maxAgeDays) { const need = keys.filter(k => !mem.has(k)); const got = await idb.many(need.map(k => 'd:' + k)); got.forEach((c, i) => { if (c && c.r.recs && (Date.now() - c.t) / 864e5 < maxAgeDays) { mem.set(need[i], c.r); memT.set(need[i], c.t); } }); }
 const vcache = new Map();
 const vec = r => { if (!vcache.has(r.key)) vcache.set(r.key, Engine.vector(r)); return vcache.get(r.key); };
 
@@ -334,7 +335,12 @@ const vec = r => { if (!vcache.has(r.key)) vcache.set(r.key, Engine.vector(r)); 
 let PM = null, PARTNER = null;
 // What a swipe is worth next to a 1-10 rating, measured on 1,500 held-out MovieLens users:
 // a pass sits about 1.9 points under a person's own average, a "maybe" 0.4 over, a "must watch" 1.9 over.
-const SWIPE = { pass: -1.9, maybe: 0.4, must: 1.9, weight: 0.5, maxPasses: 250 };
+const SWIPE = { pass: -1.9, maybe: 0.4, must: 1.9, weight: 0.5, maxPasses: 250, centre: 1, prior: 10 };
+// floor: cards scored this far under the person's own average are held back. seeds: liked titles used to find more.
+const TUNE = { floor: 0.3, seeds: 30 };
+// How much the two optional feature blocks count: [trained features, franchise, viewers-also-liked]. Each person's model
+// tries the four settings and keeps the one that forecasts their own held-out ratings and swipes best (see fitPerson).
+const BLOCKS = [[1, 0, 0], [1, 0.5, 0], [1, 0, 0.5], [1, 0.5, 0.5]], PICK = new Map();
 const isAnime = r => r.genres.includes('Animation') && (r.lang === 'ja' || r.keywords.some(k => /\banime\b/i.test(k)));
 const traitsOf = r => { const t = genresOf(r).map(g => 'g:' + g); if (isAnime(r)) t.push('anime'); return t; };
 // A kind of title (a genre, or anime) is left out once the person has turned it down so consistently
@@ -354,7 +360,7 @@ function findAvoid(marks) {   // marks: [{r, good}]
   return out;
 }
 const kcache = new Map();
-function kdot(a, b) { const k = a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key; let v = kcache.get(k); if (v === undefined) { if (kcache.size > 400000) kcache.clear(); v = Engine.dot(a.vec, b.vec); kcache.set(k, v); } return v; }
+function k3(a, b) { const k = a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key; let v = kcache.get(k); if (v === undefined) { if (kcache.size > 250000) kcache.clear(); v = Engine.dot3(a.vec, b.vec); kcache.set(k, v); } return v; }
 // sig: { passes: [keys, newest first], saved: { key: 'must' | 'maybe' } }
 async function fitPerson(ratings, sig = {}) {
   const keys = Object.keys(ratings).filter(k => ratings[k].score);
@@ -365,7 +371,25 @@ async function fitPerson(ratings, sig = {}) {
   const rated = keys.filter(k => rec.has(k)).sort().map(k => { const r = rec.get(k); return { key: k, title: r.title, vec: vec(r), score: ratings[k].score, tmdb: Engine.tmdbScore(r) }; });
   const imp = [...passKeys.filter(k => rec.has(k)).map(k => ({ key: k, vec: vec(rec.get(k)), off: SWIPE.pass, w: SWIPE.weight })),
                ...saveKeys.filter(k => rec.has(k)).map(k => ({ key: k, vec: vec(rec.get(k)), off: saved[k] === 'maybe' ? SWIPE.maybe : SWIPE.must, w: SWIPE.weight }))];
-  const m = Engine.fit(rated, imp, kdot); if (!m) return null;
+  // Someone who passes on most cards is not calling each of them well below average. Swipes are judged against each other:
+  // the offsets are shifted so the person's own swipes come out neutral on average (gently, until there are enough of them).
+  const shift = SWIPE.centre * Math.max(-1.5, Math.min(1.5, -imp.reduce((s, x) => s + x.off, 0) / (imp.length + SWIPE.prior)));
+  for (const x of imp) x.off += shift;
+  if (!rated.length) return null;
+  const fitAt = sc => Engine.fit(rated, imp, (a, b) => { const t = k3(a, b); return t[0] + sc[1] * t[1] + sc[2] * t[2]; }, sc);
+  // Which block setting: judged on this person's own data, by how far off the forecasts are for titles left out one at a
+  // time. Re-judged only when enough has changed; a new setting must beat the current one by half a percent to replace it.
+  const who = sig.who || 'me', size = rated.length + imp.length, mine = who === 'me'; let pick = PICK.get(who) || (mine && S.check) || null, m;
+  if (rated.length < 20) m = fitAt(BLOCKS[0]);
+  else if (pick && BLOCKS[pick.i] && Math.abs(size - pick.n) < 8) m = fitAt(BLOCKS[pick.i]);
+  else {
+    const fits = BLOCKS.map(fitAt), cur = pick && BLOCKS[pick.i] ? pick.i : 0; let best = cur;
+    fits.forEach((f, i) => { if (f.looErr < fits[best].looErr) best = i; });
+    if (fits[best].looErr > fits[cur].looErr * 0.995) best = cur;
+    pick = { i: best, n: size, err: fits.map(f => +f.looErr.toFixed(4)), t: Date.now() }; PICK.set(who, pick); m = fits[best];
+    if (mine) { S.check = pick; save(); }
+  }
+  m.out = new Map([...rated, ...imp].map((x, i) => [x.key, m.loo[i]]));   // honest score for each title already rated or swiped
   m.rated = rated; m.passed = new Set(sig.passes || []); m.saved = saved;
   const marks = [];
   for (const x of rated) { if (x.score >= m.pm + 1) marks.push({ r: rec.get(x.key), good: true }); else if (x.score <= m.pm - 1) marks.push({ r: rec.get(x.key), good: false }); }
@@ -374,6 +398,9 @@ async function fitPerson(ratings, sig = {}) {
   m.avoid = findAvoid(marks);
   return m;
 }
+// A title's score for a person. For one they already rated or swiped it is the forecast made without that rating or swipe;
+// the plain fitted score would mostly hand their own swipe back (every must watch a 7, every maybe a 6).
+const scoreOf = (m, r) => m.out.get(r.key) ?? Engine.predict(m, vec(r));
 const avoided = (m, r) => !!m && m.avoid.size > 0 && traitsOf(r).some(t => m.avoid.has(t));
 // passes made in Quick rate mean "haven't seen it", not "not interested", so they are left out
 const ownSignals = () => ({ passes: Object.entries(S.dismissed).filter(([k]) => !k.startsWith('onb:')).sort((a, b) => b[1] - a[1]).map(([k]) => k),
@@ -390,52 +417,117 @@ function why(m, v, r) {
     const c = m.alpha[i] * d; if (c > bv) { bv = c; best = x; }
   });
   if (best) return `Because you rated ${best.title} ${best.score}`;
+  const via = r && m === PM && (REC.get(r.key) || []).map(k => S.ratings[k]).filter(x => x && x.score >= m.pm + 0.5).sort((a, b) => b.score - a.score)[0];
+  if (via) return `Liked by viewers of ${via.title}, which you rated ${via.score}`;
   return r && r.vote_count >= 200 && r.vote_avg >= 7 ? `Highly rated by viewers (TMDB ${r.vote_avg.toFixed(1)}), not much like your ratings so far` : 'A wider pick, not much like your ratings so far';
 }
 const svcSet = () => new Set((S.profile.services || []).flatMap(id => SVC_ALIASES[id] || [id]));
 const onMine = r => { const s = svcSet(); return r.stream.filter(p => s.has(p.id)); };
 
 /* ---------- candidate pool (live) ---------- */
-let POOL = [], THEATERS = new Set(), SOON = new Set(), building = false;
-async function buildPool(force) {
-  if (building) return; building = true;
-  try {
-    const cached = await idb.get('pool');
-    let keys;
-    if (!force && cached && (Date.now() - cached.t) < 6 * 36e5) { keys = cached.keys; THEATERS = new Set(cached.th); SOON = new Set(cached.so); }
-    else {
-      const prov = (S.profile.services || []).join('|');
-      const from = new Date(Date.now() - 150 * 864e5).toISOString().slice(0, 10), to = new Date().toISOString().slice(0, 10);
-      const q = [];
-      for (const m of ['movie', 'tv']) {
-        const dk = m === 'movie' ? 'primary_release_date' : 'first_air_date';
-        for (let p = 1; p <= 4; p++) q.push([m, `/discover/${m}`, { with_watch_providers: prov, watch_region: 'US', sort_by: 'popularity.desc', 'vote_count.gte': 40, page: p }]);
-        for (let p = 1; p <= 2; p++) q.push([m, `/discover/${m}`, { with_watch_providers: prov, watch_region: 'US', sort_by: 'popularity.desc', [dk + '.gte']: from, [dk + '.lte']: to, 'vote_count.gte': 5, page: p }]);
-        for (let p = 1; p <= 2; p++) q.push([m, `/discover/${m}`, { with_watch_providers: prov, watch_region: 'US', sort_by: 'vote_average.desc', 'vote_count.gte': 1500, page: p }]);
-      }
-      for (let p = 1; p <= 2; p++) q.push([null, '/trending/all/week', { page: p }]);
-      q.push(['movie', '/movie/now_playing', { region: 'US', page: 1 }, 'th'], ['movie', '/movie/upcoming', { region: 'US', page: 1 }, 'so']);
-      const set = new Set(); THEATERS = new Set(); SOON = new Set();
-      await Promise.all(q.map(async ([m, path, params, tag]) => {
-        const res = await tmdb(path, Object.assign({ include_adult: 'false', language: 'en-US' }, params));
-        for (const h of (res && res.results) || []) {
-          const media = m || h.media_type; if (media !== 'movie' && media !== 'tv') continue;
-          const k = media + '-' + h.id; set.add(k);
-          if (tag === 'th') THEATERS.add(k); if (tag === 'so' && daysAgo(h.release_date) < 0) SOON.add(k);
-        }
-      }));
-      keys = [...set]; idb.set('pool', { t: Date.now(), keys, th: [...THEATERS], so: [...SOON] });
+// Two parts. The standard part is what is popular, new and well rated on the person's services. The taste-led part starts
+// from the person: TMDB's "viewers also liked" lists for the titles they rate highest and their must-watches, plus the best
+// of the genres they favour. DEEP (0-2) widens both; it goes up when the deck runs out of good matches.
+let POOL = [], THEATERS = new Set(), SOON = new Set(), REC = new Map(), DEEP = 0, building = false, grown = false, poolGen = 0;
+const GENRE_IDS = { movie: { Action: 28, Adventure: 12, Animation: 16, Comedy: 35, Crime: 80, Documentary: 99, Drama: 18, Family: 10751, Fantasy: 14, History: 36, Horror: 27, Music: 10402, Mystery: 9648, Romance: 10749, 'Science Fiction': 878, Thriller: 53, War: 10752, Western: 37 },
+  tv: { Action: 10759, Adventure: 10759, Animation: 16, Comedy: 35, Crime: 80, Documentary: 99, Drama: 18, Family: 10751, Fantasy: 10765, Kids: 10762, Mystery: 9648, Reality: 10764, 'Science Fiction': 10765, War: 10768, Western: 37 } };
+function tasteSeeds() {
+  const rs = Object.entries(S.ratings).filter(([, x]) => x.score).sort((a, b) => b[1].score - a[1].score || (b[1].rated || 0) - (a[1].rated || 0));
+  if (!rs.length) return { keys: [], genres: [] };
+  const avg = rs.reduce((s, [, x]) => s + x.score, 0) / rs.length;
+  let liked = rs.filter(([, x]) => x.score >= avg + 1);
+  if (liked.length < 5) liked = rs.slice(0, Math.max(5, Math.ceil(rs.length / 4))).filter(([, x]) => x.score >= avg);
+  const must = Object.entries(S.watchlist).filter(([, x]) => x.level !== 'maybe').sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
+  const by = new Map();   // genre -> [sum of (score - average), how many]
+  for (const [k, x] of rs) for (const g of genresOf(mem.get(k))) { const c = by.get(g) || [0, 0]; c[0] += x.score - avg; c[1]++; by.set(g, c); }
+  const genres = [...by].map(([g, [sum, n]]) => [g, sum / Math.sqrt(n + 3)]).filter(([g, v]) => v > 0.5 && (GENRE_IDS.movie[g] || GENRE_IDS.tv[g])).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => g);
+  return { keys: [...liked.slice(0, TUNE.seeds), ...must.slice(0, 10)].map(([k]) => k), genres };
+}
+async function listKeys(q, onHit) {
+  const set = new Set();
+  await Promise.all(q.map(async ([m, path, params, tag]) => {
+    const res = await tmdb(path, Object.assign({ include_adult: 'false', language: 'en-US' }, params));
+    for (const h of (res && res.results) || []) {
+      const media = m || h.media_type; if (media !== 'movie' && media !== 'tv') continue;
+      const k = media + '-' + h.id; set.add(k); if (onHit) onHit(k, h, tag);
     }
-    const excl = k => S.ratings[k] || S.dismissed[k] || S.watchlist[k];
-    keys = keys.filter(k => !excl(k));
-    await warm(keys, 3);
-    const out = []; let i = 0;
-    showProg(0, keys.length);
-    await Promise.all(keys.map(async k => { const r = await detail(k); i++; if (i % 10 === 0) showProg(i, keys.length); if (r && r.title && !(r.genres.includes('Talk') || r.genres.includes('News'))) out.push(r); }));
-    POOL = out; hideProg();
+  }));
+  return set;
+}
+async function loadTitles(keys, prog, maxAge = 3) {
+  const excl = k => S.ratings[k] || S.dismissed[k] || S.watchlist[k];
+  keys = keys.filter(k => !excl(k));
+  await warm(keys, maxAge);
+  const out = []; let i = 0;
+  if (prog) showProg(0, keys.length);
+  await Promise.all(keys.map(async k => { const r = await detail(k, maxAge); i++; if (prog && i % 10 === 0) showProg(i, keys.length); if (r && r.title && !(r.genres.includes('Talk') || r.genres.includes('News'))) out.push(r); }));
+  return out;
+}
+async function stdLists(prov) {
+  const from = new Date(Date.now() - 150 * 864e5).toISOString().slice(0, 10), to = new Date().toISOString().slice(0, 10), q = [], th = new Set(), so = new Set();
+  for (const m of ['movie', 'tv']) {
+    const dk = m === 'movie' ? 'primary_release_date' : 'first_air_date';
+    for (let p = 1; p <= 4 + 4 * DEEP; p++) q.push([m, `/discover/${m}`, { with_watch_providers: prov, watch_region: 'US', sort_by: 'popularity.desc', 'vote_count.gte': 40, page: p }]);
+    for (let p = 1; p <= 2; p++) q.push([m, `/discover/${m}`, { with_watch_providers: prov, watch_region: 'US', sort_by: 'popularity.desc', [dk + '.gte']: from, [dk + '.lte']: to, 'vote_count.gte': 5, page: p }]);
+    for (let p = 1; p <= 2 + 2 * DEEP; p++) q.push([m, `/discover/${m}`, { with_watch_providers: prov, watch_region: 'US', sort_by: 'vote_average.desc', 'vote_count.gte': 1500, page: p }]);
+  }
+  for (let p = 1; p <= 2; p++) q.push([null, '/trending/all/week', { page: p }]);
+  q.push(['movie', '/movie/now_playing', { region: 'US', page: 1 }, 'th'], ['movie', '/movie/upcoming', { region: 'US', page: 1 }, 'so']);
+  const keys = [...await listKeys(q, (k, h, tag) => { if (tag === 'th') th.add(k); if (tag === 'so' && daysAgo(h.release_date) < 0) so.add(k); })];
+  return { keys, th: [...th], so: [...so] };
+}
+async function tasteLists(prov, have) {
+  const seeds = tasteSeeds(), q = [], rec = new Map();
+  for (const k of seeds.keys) { const [m, id] = k.split('-'); for (let p = 1; p <= Math.min(2, 1 + DEEP); p++) q.push([m, `/${m}/${id}/recommendations`, { page: p }, k]); }
+  for (const g of seeds.genres) for (const m of ['movie', 'tv']) {
+    const id = GENRE_IDS[m][g]; if (!id) continue;
+    for (let p = 1; p <= 1 + DEEP; p++) {
+      q.push([m, `/discover/${m}`, { with_genres: id, with_watch_providers: prov, watch_region: 'US', sort_by: 'popularity.desc', 'vote_count.gte': 100, page: p }]);
+      q.push([m, `/discover/${m}`, { with_genres: id, with_watch_providers: prov, watch_region: 'US', sort_by: 'vote_average.desc', 'vote_count.gte': 400, page: p }]);
+    }
+  }
+  const got = await listKeys(q, (k, h, seed) => { if (seed) { const a = rec.get(k) || []; a.push(seed); rec.set(k, a); } });
+  return { more: [...got].filter(k => !have.has(k)), rc: [...rec] };
+}
+const usePool = l => { THEATERS = new Set(l.th); SOON = new Set(l.so); REC = new Map(l.rc || []); };
+async function buildPool(force) {
+  if (building) return; building = true; grown = false; const gen = ++poolGen;
+  try {
+    const cached = await idb.get('pool'), prov = (S.profile.services || []).join('|');
+    if (cached && !force) DEEP = Math.max(DEEP, cached.deep || 0);
+    if (!force && cached && cached.more) {
+      // Start from the lists and details already on the phone, so picks are on screen at once; anything out of date is
+      // brought up to date behind them (new lists when these are over six hours old, details over three days old).
+      usePool(cached); POOL = await loadTitles([...cached.keys, ...cached.more], true, 30); hideProg(); grown = true;
+      refreshPool(gen, prov, Date.now() - cached.t < 6 * 36e5 ? cached : null);
+    } else {
+      const std = await stdLists(prov); usePool(std);
+      POOL = await loadTitles(std.keys, true); hideProg();
+      refreshPool(gen, prov, null, std);   // the taste-led part arrives behind the first cards, so they are never kept waiting
+    }
   } catch (e) {
     hideProg(); if (e.message === 'token') { toast('Your TMDB token was refused. Check it in Settings.'); } else toast('Could not reach TMDB. Check your connection.');
   } finally { building = false; }
+}
+async function refreshPool(gen, prov, lists, std) {
+  try {
+    if (!lists) {
+      std = std || await stdLists(prov); if (gen !== poolGen) return;
+      const taste = await tasteLists(prov, new Set(std.keys)); if (gen !== poolGen) return;
+      lists = { t: Date.now(), keys: std.keys, more: taste.more, deep: DEEP, th: std.th, so: std.so, rc: taste.rc };
+      idb.set('pool', lists);
+    }
+    const all = await loadTitles([...lists.keys, ...lists.more], false); if (gen !== poolGen) return;
+    usePool(lists); POOL = all;
+  } catch (e) {}
+  if (gen !== poolGen) return;
+  grown = true; rank(); paintForYou(); if (VIEW === 'together') renderTogether();
+}
+// The deck has run out of good matches: look further afield, at most twice. The cards on screen stay while it looks.
+let widening = false;
+async function widen() {
+  if (widening || building || DEEP >= 2) return; widening = true; DEEP++;
+  try { await refreshPool(++poolGen, (S.profile.services || []).join('|'), null); } finally { widening = false; rank(); paintForYou(); }
 }
 function showProg(i, n) { $('loading').classList.remove('hide'); $('pbar').style.width = (n ? 100 * i / n : 5) + '%'; $('ptxt').textContent = n ? `Checking ${n} titles on your services… ${i}/${n}` : 'Finding titles…'; }
 function hideProg() { $('loading').classList.add('hide'); }
@@ -470,11 +562,25 @@ function mmr(items, scoreOf, n, seed = []) {
   return pick;
 }
 // QUEUE[0] is the card on screen, QUEUE[1] the one waiting behind it. Re-ranking never moves those two.
-let QUEUE = [];
+let QUEUE = [], REF = [], HELD = 0, SHOWLOW = false;
+// "Top 8%": where a score sits among every title the person has judged (scored as if they had not) and every title waiting.
+function topPct(p) {
+  if (REF.length < 20) return null;
+  let lo = 0, hi = REF.length; while (lo < hi) { const m = (lo + hi) >> 1; if (REF[m] < p) lo = m + 1; else hi = m; }
+  const pct = 100 * (REF.length - lo) / REF.length; return Math.max(1, pct <= 10 ? Math.round(pct) : Math.round(pct / 5) * 5);
+}
+const matchLabel = p => { const t = topPct(p); return t == null ? p.toFixed(1) : t <= 50 ? `Top ${t}%` : 'Wider pick'; };
+const matchBadge = p => { const t = topPct(p); return t == null ? `${p.toFixed(1)}<small>for you</small>` : t <= 50 ? `Top ${t}%<small>for you</small>` : 'Wider<small>pick</small>'; };
+const narrowed = () => { const f = S.filters; return f.media !== 'all' || f.mood !== 'any' || f.runtime !== 'any' || f.fresh; };
 function rank() {
-  if (!PM) { QUEUE = []; return; }
+  if (!PM) { QUEUE = []; HELD = 0; return; }
+  REF = [...PM.out.values(), ...POOL.filter(r => !PM.out.has(r.key)).map(r => Engine.predict(PM, vec(r)))].sort((a, b) => a - b);
   const pinned = QUEUE.slice(0, 2).filter(c => passes(c.r)), pk = new Set(pinned.map(c => c.r.key));
-  const cands = POOL.filter(r => !pk.has(r.key) && passes(r)).map(r => ({ r, pred: Engine.predict(PM, vec(r)), base: Engine.clip(PM.base(Engine.tmdbScore(r))) }));
+  let cands = POOL.filter(r => !pk.has(r.key) && passes(r)).map(r => ({ r, pred: Engine.predict(PM, vec(r)), base: Engine.clip(PM.base(Engine.tmdbScore(r))) }));
+  // Cards scored well under the person's own average are held back: replayed swipes show they are nearly always passed on.
+  const good = cands.filter(c => c.pred >= PM.pm - TUNE.floor); HELD = cands.length - good.length;
+  if (!SHOWLOW) cands = good;
+  if (grown && good.length < 8 && !narrowed()) widen();
   cands.sort((a, b) => b.pred - a.pred);
   const model = mmr(cands, c => c.pred, 60, pinned).map(c => ({ ...c, src: 'model' }));
   // blind test (proof 4): every 4th card comes from the popularity baseline, unlabeled
@@ -593,8 +699,9 @@ $('fltBtn').onclick = () => filterSheet(); $('dsBtn').onclick = () => go('rate')
 
 function drawList() {
   const w = $('rankwrap'), rows = QUEUE.slice(0, 40);
+  if (!rows.length && PM && HELD && !SHOWLOW) { w.innerHTML = `<div class="empty">You're caught up. The strong matches are done; more arrive as new titles come out.</div><div class="row2"><button class="btn ghost" id="lowBtn2">Show ${HELD} weaker match${HELD === 1 ? '' : 'es'}</button></div>`; $('lowBtn2').onclick = () => { SHOWLOW = true; rank(); paintForYou(); }; return; }
   if (!rows.length) { w.innerHTML = `<div class="empty">${PM ? 'Nothing left with these filters. Try turning one off.' : 'Rate a few titles first.'}</div>`; return; }
-  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('');
+  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc pct">${matchLabel(c.pred)}</span></button>`).join('');
   w.querySelectorAll('.rrow').forEach(b => b.onclick = () => { const c = QUEUE.find(c => c.r.key === b.dataset.k); if (c) { logShown(c); openDetail(c.r, c); } });
   rows.forEach(logShown);
 }
@@ -611,6 +718,13 @@ function deckMsg() {
   if (QUEUE.length) { m.innerHTML = ''; return; }
   if (BOOTING || building) { m.innerHTML = '<div>Finding your picks…</div>'; return; }
   if (!PM) { m.innerHTML = '<div>Rate a few titles first so I can learn your taste.</div><button class="btn" id="goRate">Start rating</button>'; $('goRate').onclick = () => go('rate'); return; }
+  if (widening || !grown) { m.innerHTML = '<div>Looking further afield for more picks…</div>'; return; }
+  if (HELD && !SHOWLOW) {
+    m.innerHTML = `<div>You're caught up${narrowed() ? ' with these filters' : ''}. The strong matches are done; more arrive as new titles come out.</div><button class="btn" id="lowBtn">Show ${HELD} weaker match${HELD === 1 ? '' : 'es'}</button>${narrowed() ? '<button class="btn ghost" id="relax">Change filters</button>' : ''}`;
+    $('lowBtn').onclick = () => { SHOWLOW = true; rank(); paintForYou(); };
+    if ($('relax')) $('relax').onclick = () => filterSheet();
+    return;
+  }
   m.innerHTML = '<div>Nothing left with these filters.</div><button class="btn" id="relax">Change filters</button>';
   $('relax').onclick = () => filterSheet();
 }
@@ -620,6 +734,7 @@ function syncDeck(pop) {
   want.forEach((c, i) => {
     let el = cardEl(c.r.key);
     if (!el) { el = makeCard(c); if (pop && i === 0) el.classList.add('pop'); deck.appendChild(el); }
+    else { const mt = el.querySelector('.match'), h = matchBadge(c.pred); if (mt && mt.innerHTML !== h) mt.innerHTML = h; }
     el.classList.toggle('under', i === 1); el.inert = i === 1;
   });
   if (want[0]) logShown(want[0]);
@@ -629,7 +744,7 @@ function syncDeck(pop) {
 function makeCard(c) {
   const r = c.r, el = document.createElement('div'); el.className = 'card'; el.dataset.k = r.key;
   el.innerHTML = `<div class="art">${r.poster ? `<img src="${IMG}w780${esc(r.poster)}" alt="" decoding="async" draggable="false">` : `<div class="noimg">${esc(r.title)}</div>`}
-      <div class="match">${c.pred.toFixed(1)}<small>for you</small></div>
+      <div class="match">${matchBadge(c.pred)}</div>
       <span class="stamp no">PASS</span><span class="stamp yes">MUST WATCH</span><span class="stamp seen">SEEN IT</span><span class="stamp maybe">MAYBE</span>
       <button class="tg" aria-pressed="${!!c.tog}">${c.tog ? '✓ Together' : '+ Together'}</button></div>
     <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r), r))}</div><div class="tags">${tagsFor(r)}</div>
@@ -707,9 +822,9 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 function provHtml(list) { const s = svcSet(); return list.map(p => `<span class="prov ${s.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${IMG}w92${esc(p.logo)}" alt="">` : ''}${esc(p.name)}</span>`).join(''); }
 function openDetail(r, c) {
-  const pred = PM ? Engine.predict(PM, vec(r)) : null, k = r.key, mine = S.ratings[k] && S.ratings[k].score;
+  const pred = PM ? scoreOf(PM, r) : null, k = r.key, mine = S.ratings[k] && S.ratings[k].score, pct = pred ? topPct(pred) : null;
   const stats = [r.vote_count ? `<div class="stat"><b>${r.vote_avg.toFixed(1)}<small>/10</small></b><span>TMDB rating</span><span>${r.vote_count.toLocaleString()} vote${r.vote_count === 1 ? '' : 's'}</span></div>` : '',
-    mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span></div>` : ''].join('');
+    mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span>${pct && pct <= 50 ? `<span>Top ${pct}% of your picks</span>` : ''}</div>` : ''].join('');
   const where = r.stream.length ? provHtml(r.stream) : '<span class="muted">Not streaming on a subscription right now.</span>';
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').className = 'in det';
@@ -834,7 +949,7 @@ async function renderWatchlist() {
   await warm(ks, 3);
   const recs = await Promise.all(ks.map(k => detail(k)));
   if (VIEW !== 'watchlist') return;
-  WLROWS = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x);
+  WLROWS = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? scoreOf(PM, recs[i]) : null })).filter(o => o.x);
   const nF = fActive(WLF, WLF0), all = WLROWS.filter(o => fPass(WLF, o.r));
   // Must watch / Maybe comes first; the Movies and TV chips count within that choice
   const lvl = o => o.x.level === 'maybe' ? 'maybe' : 'must', inLevel = o => WLL === 'all' || lvl(o) === WLL, lev = all.filter(inLevel), nMust = all.filter(o => lvl(o) === 'must').length;
@@ -842,7 +957,7 @@ async function renderWatchlist() {
   const rows = lev.filter(o => inType(o, WLT));
   const by = (a, b) => (b.pred ?? -1) - (a.pred ?? -1) || (b.x.t || 0) - (a.x.t || 0);
   const where = r => { const m = onMine(r); return m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; };
-  const sect = (title, list) => list.length ? `${WLL === 'all' ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div>` : ''}<div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
+  const sect = (title, list) => list.length ? `${WLL === 'all' ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div>` : ''}<div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null && topPct(o.pred) <= 50 ? `<span class="sc">${matchLabel(o.pred)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
   const plain = !nF && WLT === 'all';   // an empty Must watch or Maybe, rather than filters hiding everything
   v.innerHTML = `${seg}${narrowRow('wlFlt', 'Filters', nF, lev, WLT)}${rows.length ? sect('Must watch', rows.filter(o => o.x.level !== 'maybe')) + sect('Maybe', rows.filter(o => o.x.level === 'maybe')) : plain ? `<div class="empty">${WLL === 'maybe' ? 'No maybes yet. Swipe down on a suggestion to save one.' : 'No must watches yet. Swipe right on a suggestion to save one.'}</div>` : '<div class="empty">Nothing here matches these filters.</div><div class="row2"><button class="btn ghost" id="wlClear">Clear filters</button></div>'}`;
   v.querySelectorAll('.seg [data-l]').forEach(b => b.onclick = () => { WLL = b.dataset.l; renderWatchlist(); });
@@ -880,7 +995,7 @@ async function renderTogether() {
   $('pcSave').onclick = () => { if (setPartner($('pc').value.trim())) renderTogether(); };
   if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderTogether(); };
   if (!partner || !PM) return;
-  if (!PARTNER || PARTNER.code !== partner.code) { const m = await fitPerson(partner.ratings, { passes: partner.passes || [], saved: partner.saved || {} }); PARTNER = m && Object.assign(m, { code: partner.code }); }
+  if (!PARTNER || PARTNER.code !== partner.code) { const m = await fitPerson(partner.ratings, { who: partner.code, passes: partner.passes || [], saved: partner.saved || {} }); PARTNER = m && Object.assign(m, { code: partner.code }); }
   if (VIEW !== 'together' || !$('joint')) return;
   if (!PARTNER) { $('joint').innerHTML = '<div class="empty">Could not read that taste code.</div>'; return; }
   // candidates: live titles on your services, anything either of you saved, and titles one of you has seen and liked
@@ -896,7 +1011,7 @@ async function renderTogether() {
   // Each person's score is measured against their own scale (how far above their own average), so a tough
   // rater and a generous one count equally. A title either of you saved gets credit for that.
   // For someone who has already seen a title, their real rating is used instead of a prediction.
-  const z = (m, r, lvl, seen) => { const x = ((seen || Engine.predict(m, vec(r))) - m.pm) / m.sd; return seen ? x : lvl === 'must' ? Math.max(x, 1.2) : lvl === 'maybe' ? Math.max(x, 0.5) : x; };
+  const z = (m, r, lvl, seen) => { const x = ((seen || scoreOf(m, r)) - m.pm) / m.sd; return seen ? x : lvl === 'must' ? Math.max(x, 1.2) : lvl === 'maybe' ? Math.max(x, 0.5) : x; };
   const mine = k => S.watchlist[k] ? (S.watchlist[k].level === 'maybe' ? 'maybe' : 'must') : null;
   const cands = [...recs.values()].filter(r => {
     const k = r.key;
@@ -907,7 +1022,7 @@ async function renderTogether() {
     if (avoided(PM, r) && !ma || avoided(PARTNER, r) && !mb) return false;      // a kind of title one of you keeps turning down
     if (S.watchlist[k] || PARTNER.saved[k] || ma || mb) return true;
     return r.vote_count >= 200 && (onMine(r).length || THEATERS.has(k));           // little-known titles score 'average' for everyone, which says nothing
-  }).map(r => { const sa = myScore(r.key), sb = herScore(r.key), a = sa || Engine.predict(PM, vec(r)), b = sb || Engine.predict(PARTNER, vec(r)), za = z(PM, r, mine(r.key), sa), zb = z(PARTNER, r, PARTNER.saved[r.key], sb);
+  }).map(r => { const sa = myScore(r.key), sb = herScore(r.key), a = sa || scoreOf(PM, r), b = sb || scoreOf(PARTNER, r), za = z(PM, r, mine(r.key), sa), zb = z(PARTNER, r, PARTNER.saved[r.key], sb);
     return { r, a, b, sa, sb, fit: Math.min(za, zb) + 0.2 * Math.abs(za - zb), pred: (a + b) / 2 }; })   // the less keen person decides; the keener one breaks ties
     .sort((x, y) => y.fit - x.fit);
   const top = mmr(cands, c => c.fit, 25);
@@ -1163,7 +1278,7 @@ function renderSettings() {
   $('sN').onchange = e => { p.name = e.target.value.trim() || p.name; save(); hello(); };
   v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { p.theme = b.dataset.t; save(); theme(); renderSettings(); });
   v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; save(); renderSettings(); idb.set('pool', null); poolStale = true; });
-  $('exp').onclick = () => download(`watch-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { app: 'watch', version: 1, exported: new Date().toISOString(), profile: { name: p.name, theme: p.theme, services: p.services }, ratings: S.ratings, watchlist: S.watchlist, together: S.together, dismissed: S.dismissed, seen: S.seen || {}, log: S.log });
+  $('exp').onclick = () => download(`watch-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { app: 'watch', version: 1, exported: new Date().toISOString(), profile: { name: p.name, theme: p.theme, services: p.services }, ratings: S.ratings, watchlist: S.watchlist, together: S.together, dismissed: S.dismissed, seen: S.seen || {}, log: S.log, check: S.check || null });
   $('imp').onclick = () => $('impF').click();
   $('impF').onchange = async e => {
     const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return;
