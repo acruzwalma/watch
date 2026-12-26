@@ -139,7 +139,6 @@ body.full .toast{bottom:auto;top:calc(66px + var(--safe-t))}
 .rrow b{display:block;font-size:16px;line-height:1.25}
 .rrow .s{font-size:13px;color:var(--mute)}
 .rrow .sc{font:800 20px var(--bf);color:var(--acc2)}
-.rrow .sc.pct{font-size:15px;white-space:nowrap}
 html[data-theme=rose] .rrow .sc{color:var(--acc)}
 </style>
 <main class="view" id="v-foryou">
@@ -562,19 +561,10 @@ function mmr(items, scoreOf, n, seed = []) {
   return pick;
 }
 // QUEUE[0] is the card on screen, QUEUE[1] the one waiting behind it. Re-ranking never moves those two.
-let QUEUE = [], REF = [], HELD = 0, SHOWLOW = false;
-// "Top 8%": where a score sits among every title the person has judged (scored as if they had not) and every title waiting.
-function topPct(p) {
-  if (REF.length < 20) return null;
-  let lo = 0, hi = REF.length; while (lo < hi) { const m = (lo + hi) >> 1; if (REF[m] < p) lo = m + 1; else hi = m; }
-  const pct = 100 * (REF.length - lo) / REF.length; return Math.max(1, pct <= 10 ? Math.round(pct) : Math.round(pct / 5) * 5);
-}
-const matchLabel = p => { const t = topPct(p); return t == null ? p.toFixed(1) : t <= 50 ? `Top ${t}%` : 'Wider pick'; };
-const matchBadge = p => { const t = topPct(p); return t == null ? `${p.toFixed(1)}<small>for you</small>` : t <= 50 ? `Top ${t}%<small>for you</small>` : 'Wider<small>pick</small>'; };
+let QUEUE = [], HELD = 0, SHOWLOW = false;
 const narrowed = () => { const f = S.filters; return f.media !== 'all' || f.mood !== 'any' || f.runtime !== 'any' || f.fresh; };
 function rank() {
   if (!PM) { QUEUE = []; HELD = 0; return; }
-  REF = [...PM.out.values(), ...POOL.filter(r => !PM.out.has(r.key)).map(r => Engine.predict(PM, vec(r)))].sort((a, b) => a - b);
   const pinned = QUEUE.slice(0, 2).filter(c => passes(c.r)), pk = new Set(pinned.map(c => c.r.key));
   let cands = POOL.filter(r => !pk.has(r.key) && passes(r)).map(r => ({ r, pred: Engine.predict(PM, vec(r)), base: Engine.clip(PM.base(Engine.tmdbScore(r))) }));
   // Cards scored well under the person's own average are held back: replayed swipes show they are nearly always passed on.
@@ -701,7 +691,7 @@ function drawList() {
   const w = $('rankwrap'), rows = QUEUE.slice(0, 40);
   if (!rows.length && PM && HELD && !SHOWLOW) { w.innerHTML = `<div class="empty">You're caught up. The strong matches are done; more arrive as new titles come out.</div><div class="row2"><button class="btn ghost" id="lowBtn2">Show ${HELD} weaker match${HELD === 1 ? '' : 'es'}</button></div>`; $('lowBtn2').onclick = () => { SHOWLOW = true; rank(); paintForYou(); }; return; }
   if (!rows.length) { w.innerHTML = `<div class="empty">${PM ? 'Nothing left with these filters. Try turning one off.' : 'Rate a few titles first.'}</div>`; return; }
-  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc pct">${matchLabel(c.pred)}</span></button>`).join('');
+  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('');
   w.querySelectorAll('.rrow').forEach(b => b.onclick = () => { const c = QUEUE.find(c => c.r.key === b.dataset.k); if (c) { logShown(c); openDetail(c.r, c); } });
   rows.forEach(logShown);
 }
@@ -734,7 +724,6 @@ function syncDeck(pop) {
   want.forEach((c, i) => {
     let el = cardEl(c.r.key);
     if (!el) { el = makeCard(c); if (pop && i === 0) el.classList.add('pop'); deck.appendChild(el); }
-    else { const mt = el.querySelector('.match'), h = matchBadge(c.pred); if (mt && mt.innerHTML !== h) mt.innerHTML = h; }
     el.classList.toggle('under', i === 1); el.inert = i === 1;
   });
   if (want[0]) logShown(want[0]);
@@ -744,7 +733,7 @@ function syncDeck(pop) {
 function makeCard(c) {
   const r = c.r, el = document.createElement('div'); el.className = 'card'; el.dataset.k = r.key;
   el.innerHTML = `<div class="art">${r.poster ? `<img src="${IMG}w780${esc(r.poster)}" alt="" decoding="async" draggable="false">` : `<div class="noimg">${esc(r.title)}</div>`}
-      <div class="match">${matchBadge(c.pred)}</div>
+      <div class="match">${c.pred.toFixed(1)}<small>for you</small></div>
       <span class="stamp no">PASS</span><span class="stamp yes">MUST WATCH</span><span class="stamp seen">SEEN IT</span><span class="stamp maybe">MAYBE</span>
       <button class="tg" aria-pressed="${!!c.tog}">${c.tog ? '✓ Together' : '+ Together'}</button></div>
     <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r), r))}</div><div class="tags">${tagsFor(r)}</div>
@@ -822,9 +811,9 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 function provHtml(list) { const s = svcSet(); return list.map(p => `<span class="prov ${s.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${IMG}w92${esc(p.logo)}" alt="">` : ''}${esc(p.name)}</span>`).join(''); }
 function openDetail(r, c) {
-  const pred = PM ? scoreOf(PM, r) : null, k = r.key, mine = S.ratings[k] && S.ratings[k].score, pct = pred ? topPct(pred) : null;
+  const pred = PM ? scoreOf(PM, r) : null, k = r.key, mine = S.ratings[k] && S.ratings[k].score;
   const stats = [r.vote_count ? `<div class="stat"><b>${r.vote_avg.toFixed(1)}<small>/10</small></b><span>TMDB rating</span><span>${r.vote_count.toLocaleString()} vote${r.vote_count === 1 ? '' : 's'}</span></div>` : '',
-    mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span>${pct && pct <= 50 ? `<span>Top ${pct}% of your picks</span>` : ''}</div>` : ''].join('');
+    mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span></div>` : ''].join('');
   const where = r.stream.length ? provHtml(r.stream) : '<span class="muted">Not streaming on a subscription right now.</span>';
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').className = 'in det';
@@ -957,7 +946,7 @@ async function renderWatchlist() {
   const rows = lev.filter(o => inType(o, WLT));
   const by = (a, b) => (b.pred ?? -1) - (a.pred ?? -1) || (b.x.t || 0) - (a.x.t || 0);
   const where = r => { const m = onMine(r); return m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; };
-  const sect = (title, list) => list.length ? `${WLL === 'all' ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div>` : ''}<div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null && topPct(o.pred) <= 50 ? `<span class="sc">${matchLabel(o.pred)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
+  const sect = (title, list) => list.length ? `${WLL === 'all' ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div>` : ''}<div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
   const plain = !nF && WLT === 'all';   // an empty Must watch or Maybe, rather than filters hiding everything
   v.innerHTML = `${seg}${narrowRow('wlFlt', 'Filters', nF, lev, WLT)}${rows.length ? sect('Must watch', rows.filter(o => o.x.level !== 'maybe')) + sect('Maybe', rows.filter(o => o.x.level === 'maybe')) : plain ? `<div class="empty">${WLL === 'maybe' ? 'No maybes yet. Swipe down on a suggestion to save one.' : 'No must watches yet. Swipe right on a suggestion to save one.'}</div>` : '<div class="empty">Nothing here matches these filters.</div><div class="row2"><button class="btn ghost" id="wlClear">Clear filters</button></div>'}`;
   v.querySelectorAll('.seg [data-l]').forEach(b => b.onclick = () => { WLL = b.dataset.l; renderWatchlist(); });
