@@ -25,7 +25,7 @@ Personal movie and TV suggestion app, live at https://acruzwalma.github.io/watch
 - **Category avoidance (`findAvoid`):** binomial test, p < 0.1, at least 4 negative signals (for example anime is dropped after 3 no's with no yes).
 - **Variety:** MMR re-rank with metadata-only cosine similarity, penalty 2.2.
 - **Blind baseline:** every 4th card is a popularity-baseline pick; the log records predicted score, baseline score, source, action and the later rating, so the model can be checked against the baseline.
-- **Together tab:** each person's score becomes z relative to their own mean/sd; rank by `min(za, zb) + 0.2·|za − zb|`. Excluded: anything either passed on, categories either avoids, titles with < 200 TMDB votes unless one saved it, titles both have seen, titles the one who saw it didn't like (below their average + 0.5). If one has seen it, their real rating replaces the prediction and the card says "<Name> has seen it (rated N)". The partner's data comes from a pasted taste code (base64 JSON `{n, r: ratings, p: passes, w: saved {m|y}}`).
+- **Together tab:** each person's score becomes z relative to their own mean/sd; rank by `min(za, zb) + 0.2·|za − zb|`. Excluded: anything either passed on, categories either avoids, titles with < 200 TMDB votes unless one saved it, titles both have seen, titles the one who saw it didn't like (below their average + 0.5). If one has seen it, their real rating replaces the prediction and the card says "<Name> has seen it (rated N)". The partner's data comes from a pasted taste code (base64 JSON `{n, r: ratings, p: passes, w: saved {m|y}}`), copied and pasted in the Together tab itself (`codeSetup`, `copyTaste`, `setPartner`); Settings only points there.
 - **"Because you rated…" line (`why`)** only cites shared `m:(genre|kw|cast|maker|net)_` tokens with overlap ≥ 0.06; otherwise it says the pick is highly rated or a wider pick. Never credit the TMDB-score feature to a rating.
 
 ## Data on the phone
@@ -37,9 +37,10 @@ Personal movie and TV suggestion app, live at https://acruzwalma.github.io/watch
 
 ## Features (where to look in index.html)
 
-- Tabs: For you (swipe cards), Watchlist (sorted by predicted score; Must watch / Maybe; Movies/TV and genre filters), Together, Watched (sorted by rating, filters, "Rate more titles" at the top), Settings. Rate & search opens from the search button or "Rate more titles".
+- Tabs: For you (swipe cards), Watchlist (sorted by predicted score; Must watch / Maybe; Movies/TV and genre filters), Search (the Rate & search view: search plus Quick rate), Together, Watched (sorted by rating; Movies/TV and genre filters with the sort select in the genre row; rating badge on each poster; "+ Rate more" in the header). Settings opens from the gear in the header.
+- Full-screen deck: Home, Undo, Filters (`filterSheet`, same options as the chip row on the home screen, with a count of active filters) and Search pills over the poster; the "for you" score sits at the bottom right of the poster and a TMDB badge is in the tags. The swipe hint shows only until five cards have been acted on.
 - Search (`search`, `personCredits`): titles plus actors/actresses/directors; tapping a person lists their work.
-- Detail page (`openDetail`): where to stream, In theaters badge (within 75 days), Watch trailer (`trailer()`, best official YouTube trailer, plays in place of the backdrop, plus Open in YouTube).
+- Detail page (`openDetail`), opened from any poster including Watched: TMDB rating tile next to the predicted score (or your own rating), "+ Together" toggle on the picture, and an action bar pinned to the bottom (`#dBar`: Pass on the deck or Remove on a list title, Seen it / Change rating, Maybe, Must watch). Also where to stream, In theaters badge (within 75 days), Watch trailer (`trailer()`, best official YouTube trailer, plays in place of the backdrop, plus Open in YouTube).
 - Settings → Your data: Export my data (JSON backup) and Import a file, which detects a backup JSON, a Netflix viewing-history CSV (`importNetflix`, titles go to Quick rate) or a Letterboxd ZIP/CSVs (`importLetterboxd`: stars ×2 become ratings, unrated logs become `seen`, watchlist becomes Maybe; existing app ratings are kept).
 
 ## Testing

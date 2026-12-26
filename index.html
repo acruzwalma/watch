@@ -41,6 +41,9 @@ img{display:block}
 .top .hi{color:var(--mute);font-size:14px}
 .iconbtn{min-width:44px;min-height:44px;border-radius:14px;border:1px solid var(--line);display:grid;place-items:center;background:var(--card)}
 .iconbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+.top .acts{display:flex;gap:8px;align-items:center;flex:none}
+.btn.sm{min-height:44px;padding:0 14px;font-size:14px;white-space:nowrap}
+@media(max-width:370px){.btn.sm{padding:0 10px;font-size:13px}}
 .view{max-width:760px;margin:0 auto;padding:4px 18px calc(110px + var(--safe-b))}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--bg2);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--safe-b));display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 nav.tabs button{min-height:54px;border-radius:14px;font-size:12px;font-weight:600;color:var(--mute);display:grid;place-items:center;gap:2px}
@@ -53,6 +56,7 @@ html[data-theme=rose] nav.tabs button[aria-current=page] svg{stroke:var(--acc)}
 .chip{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
 select.chip{appearance:none;padding-right:14px}
+select.chip.dd{-webkit-appearance:none;padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 54%,calc(100% - 13px) 54%;background-size:5px 5px;background-repeat:no-repeat}
 .muted{color:var(--mute)}
 .btn{min-height:48px;padding:0 20px;border-radius:14px;font-weight:600;background:var(--acc);color:var(--on)}
 .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
@@ -68,7 +72,7 @@ select.chip{appearance:none;padding-right:14px}
 </style>
 <header class="top">
   <div><h1 id="ttl">For you</h1><div class="hi" id="hello"></div></div>
-  <button class="iconbtn" id="searchBtn" aria-label="Search and rate"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+  <div class="acts"><button class="btn sm hide" id="rateBtn">+ Rate more</button><button class="iconbtn" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
 </header>
 
 <style>
@@ -90,7 +94,7 @@ select.chip{appearance:none;padding-right:14px}
 .card .sub{font-size:14px;color:var(--mute);margin-top:4px}
 .card .why{font-size:15px;margin-top:6px}
 .card .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.card .match{position:absolute;top:14px;right:14px;z-index:1;background:var(--acc);color:var(--on);border-radius:16px;padding:8px 12px;text-align:center;font-weight:800;line-height:1.1;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.card .match{position:absolute;bottom:16px;right:14px;z-index:1;background:var(--acc);color:var(--on);border-radius:16px;padding:8px 12px;text-align:center;font-weight:800;line-height:1.1;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .card .match small{display:block;font-size:11px;font-weight:600;opacity:.9}
 .stamp{position:absolute;z-index:1;padding:8px 16px;border:3px solid #fff;border-radius:12px;font:800 22px/1 var(--bf);color:#fff;background:rgba(6,10,20,.55);opacity:0;pointer-events:none;white-space:nowrap}
 .stamp.yes{left:18px;top:30%;transform:rotate(-12deg);border-color:var(--acc2)}
@@ -106,17 +110,24 @@ select.chip{appearance:none;padding-right:14px}
 .dirs button:active{transform:scale(.94)}
 .card .tip{font-size:13px;color:var(--mute);text-align:center;margin-top:8px}
 .card.q{position:relative;inset:auto;height:clamp(300px,calc(100svh - 470px),560px);touch-action:pan-y;transition:none}
-.deckui{position:absolute;top:12px;left:12px;z-index:6;display:flex;gap:8px}
+.deckui{position:absolute;top:12px;left:12px;right:12px;z-index:6;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.deckui .grp{display:flex;gap:8px}
+.deckui button{pointer-events:auto}
+.deckui .fullonly{display:none}
+body.full .deckui .fullonly{display:flex}
 .pill{min-height:44px;padding:0 14px;border-radius:999px;background:rgba(6,10,20,.66);color:#fff;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
 .pill svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
+.pill.ico,body.full #undoBtn{width:44px;padding:0;justify-content:center}
+body.full #undoBtn .lbl{display:none}
+.pill .cnt{min-width:20px;height:20px;border-radius:999px;background:var(--acc2);color:#101522;font-size:12px;font-weight:800;display:inline-grid;place-items:center}
+@media(max-width:350px){#fltBtn .lbl{display:none}}
 body.full{overflow:hidden}
 body.full .top,body.full nav.tabs,body.full #filters{display:none}
 body.full #v-foryou{padding:0;max-width:none}
 body.full .deck{position:fixed;inset:0;height:auto;margin:0;z-index:4;background:var(--bg)}
 body.full .card{border-radius:0;box-shadow:none;max-width:560px;margin:0 auto}
 body.full .card .info{padding-bottom:calc(12px + var(--safe-b))}
-body.full .card .match{top:calc(12px + var(--safe-t))}
-body.full .deckui{position:fixed;top:calc(12px + var(--safe-t));left:14px}
+body.full .deckui{position:fixed;top:calc(12px + var(--safe-t));left:max(14px,calc(50% - 266px));right:max(14px,calc(50% - 266px))}
 body.full #loading{position:fixed;top:calc(64px + var(--safe-t));left:18px;right:18px;z-index:7}
 body.full .toast{bottom:auto;top:calc(66px + var(--safe-t))}
 .empty{padding:40px 10px;text-align:center;color:var(--mute)}
@@ -137,8 +148,10 @@ html[data-theme=rose] .rrow .sc{color:var(--acc)}
   <div id="deckwrap" class="deckwrap">
     <div class="deck" id="deck"><div class="deckmsg" id="deckmsg"></div></div>
     <div class="deckui">
-      <button class="pill" id="fsBtn"></button>
-      <button class="pill hide" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
+      <div class="grp"><button class="pill" id="fsBtn"></button>
+        <button class="pill hide" id="undoBtn" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="lbl">Undo</span></button></div>
+      <div class="grp fullonly"><button class="pill" id="fltBtn" aria-label="Filters"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="lbl">Filters</span><span class="cnt hide" id="fltN"></span></button>
+        <button class="pill ico" id="dsBtn" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></div>
     </div>
   </div>
   <div id="rankwrap" class="rank hide"></div>
@@ -146,7 +159,8 @@ html[data-theme=rose] .rrow .sc{color:var(--acc)}
 
 <style>
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;text-align:left;display:flex;flex-direction:column}
+.tile{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;text-align:left;display:flex;flex-direction:column}
+.tile .rb{position:absolute;top:8px;right:8px;min-width:34px;height:34px;padding:0 6px;border-radius:12px;background:var(--acc);color:var(--on);font-size:18px;font-weight:800;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,.3)}
 .tile img,.tile .ph{width:100%;aspect-ratio:2/3;object-fit:cover;background:var(--bg2)}
 .tile .ph{display:grid;place-items:center;padding:10px;text-align:center;font:var(--hw) 18px var(--hf)}
 .tile .b{padding:10px 12px 12px;display:grid;gap:4px}
@@ -155,6 +169,15 @@ html[data-theme=rose] .rrow .sc{color:var(--acc)}
 .tile .sc{font-weight:800;color:var(--acc2)}
 html[data-theme=rose] .tile .sc{color:var(--acc)}
 .tile .prov{display:flex;gap:4px;flex-wrap:wrap}
+.setup{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:16px;display:grid;gap:14px;margin:12px 0}
+.step{display:flex;gap:12px;align-items:flex-start}
+.step+.step{border-top:1px solid var(--line);padding-top:14px}
+.step .num{flex:none;width:28px;height:28px;border-radius:999px;background:var(--line);font-size:14px;font-weight:800;display:grid;place-items:center}
+.step>div{flex:1;display:grid;gap:8px}
+.step input{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px 12px;font-size:16px}
+details.codes{margin:0 0 14px}
+details.codes>summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer}
+details.codes>summary::-webkit-details-marker{display:none}
 .sec{margin:22px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .sec h2{font-size:26px}
 </style>
@@ -183,6 +206,14 @@ html[data-theme=rose] .tile .sc{color:var(--acc)}
 .prov.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
 .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .row2 .btn{flex:1 1 150px}
+.sheet .in.det{padding-bottom:0}
+.sheet .hero .tg{bottom:12px}
+.sheet .hero.playing .tg{bottom:auto;top:12px}
+.dbar{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:10px 14px calc(12px + var(--safe-b));background:var(--bg2);border-top:1px solid var(--line)}
+.dbar button{flex:1 1 0;min-height:54px;padding:0 4px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;line-height:1.2;transition:transform .08s}
+.dbar button:last-child{flex-grow:1.35}
+.dbar button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.dbar button:active{transform:scale(.94)}
 .stats{display:flex;gap:10px;margin-top:14px}
 .stat{flex:1 1 0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 14px}
 .stat b{display:block;font:800 30px/1.1 var(--bf)}
@@ -197,9 +228,9 @@ html[data-theme=rose] .stat.you b{color:var(--acc)}
 <nav class="tabs" aria-label="Sections">
   <button data-v="foryou" aria-current="page"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>For you</button>
   <button data-v="watchlist"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Watchlist</button>
+  <button data-v="rate"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search</button>
   <button data-v="together"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M10 20c0-3 3-5 6-5s6 2 6 5"/></svg>Together</button>
   <button data-v="library"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5M16 4v5"/></svg>Watched</button>
-  <button data-v="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -467,7 +498,7 @@ function go(v, fromTab) {
   document.body.classList.toggle('full', v === 'foryou' && FULL);
   document.querySelectorAll('main.view').forEach(m => m.classList.toggle('hide', m.id !== 'v-' + v));
   document.querySelectorAll('nav.tabs button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('ttl').textContent = TITLES[v]; $('searchBtn').classList.toggle('hide', v === 'setup');
+  $('ttl').textContent = TITLES[v]; $('setBtn').classList.toggle('hide', v === 'setup'); $('rateBtn').classList.toggle('hide', v !== 'library');
   document.querySelector('nav.tabs').classList.toggle('hide', v === 'setup');
   if (v !== 'rate' && v !== 'setup' && DIRTY) retrainNow();
   if (v === 'foryou' && poolStale && S.profile) { poolStale = false; buildPool(true).then(() => { rank(); paintForYou(); }); }   // services changed: fetch fresh titles
@@ -475,7 +506,7 @@ function go(v, fromTab) {
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => go(b.dataset.v, true));
-$('searchBtn').onclick = () => go('rate');
+$('setBtn').onclick = () => go('settings'); $('rateBtn').onclick = () => go('rate');
 let tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 1800); }
 
 /* ---------- For you ---------- */
@@ -486,6 +517,7 @@ function preload(path, size = 'w780') { const u = IMG + size + path; if (!preloa
 function tagsFor(r) {
   const t = [], mine = onMine(r);
   if (mine.length) t.push(`<span class="badge mine">${esc(mine[0].name)}</span>`);
+  if (r.vote_count) t.push(`<span class="badge">TMDB ${r.vote_avg.toFixed(1)}</span>`);
   if (THEATERS.has(r.key) && (r.theat === undefined || (r.theat && daysAgo(r.theat) <= 75))) t.push('<span class="badge">In theaters</span>');   // needs a US theatrical date in the last 75 days
   if (SOON.has(r.key)) t.push('<span class="badge">Coming soon</span>');
   if (daysAgo(r.date) <= 120 && daysAgo(r.date) >= 0) t.push('<span class="badge">New</span>');
@@ -512,17 +544,39 @@ function renderFilters() {
   $('fRun').onchange = e => { f.runtime = e.target.value; changed(); };
   $('fView').onclick = () => { S.view = S.view === 'list' ? 'cards' : 'list'; save(); renderForYou(); };
 }
+const FILTER0 = { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false };
+const paintFltBtn = () => { const f = S.filters, n = [f.fresh, f.media !== 'all', f.mood !== 'any', f.runtime !== 'any'].filter(Boolean).length; $('fltN').textContent = n; $('fltN').classList.toggle('hide', !n); };
+function filterSheet() {
+  const f = S.filters, opt = (k, v, l) => `<button class="chip" data-k="${k}" data-v="${v}">${l}</button>`;
+  const grp = (title, html) => `<div class="field"><span>${title}</span><div class="chips" style="flex-wrap:wrap;padding-bottom:0">${html}</div></div>`;
+  $('sheetIn').className = 'in';
+  $('sheetIn').innerHTML = `<div class="pad"><h2>Filters</h2>
+    ${grp('Show', '<button class="chip" data-f="services">My services</button><button class="chip" data-f="fresh">New</button>')}
+    ${grp('Type', opt('media', 'all', 'Movies &amp; TV') + opt('media', 'movie', 'Movies') + opt('media', 'tv', 'TV'))}
+    ${grp('Mood', Object.entries(MOODS).map(([k, [l]]) => opt('mood', k, l)).join(''))}
+    ${grp('Length', Object.entries(RUNTIMES).map(([k, l]) => opt('runtime', k, l)).join(''))}
+    <div class="row2"><button class="btn ghost" id="fReset">Reset</button><button class="btn" id="fDone">Show picks</button></div></div>`;
+  $('sheet').classList.remove('hide');
+  const chips = [...$('sheetIn').querySelectorAll('.chip')];
+  const paint = () => chips.forEach(b => b.setAttribute('aria-pressed', b.dataset.f ? !!f[b.dataset.f] : f[b.dataset.k] === b.dataset.v));
+  const changed = () => { save(); rank(); renderForYou(); paint(); };
+  chips.forEach(b => b.onclick = () => { if (b.dataset.f) f[b.dataset.f] = !f[b.dataset.f]; else f[b.dataset.k] = b.dataset.v; changed(); });
+  $('fReset').onclick = () => { Object.assign(f, FILTER0); changed(); };
+  $('fDone').onclick = closeSheet;
+  paint();
+}
 const ICON_HOME = '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>';
 const ICON_FULL = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 function renderForYou() {
   document.body.classList.toggle('full', FULL && VIEW === 'foryou');
-  renderFilters();
+  renderFilters(); paintFltBtn();
   $('fsBtn').innerHTML = FULL ? ICON_HOME + 'Home' : ICON_FULL + 'Full screen';
   $('deckwrap').classList.toggle('hide', listMode()); $('rankwrap').classList.toggle('hide', !listMode());
   paintForYou();
 }
 function paintForYou() { if (VIEW !== 'foryou') return; if (listMode()) drawList(); else syncDeck(); }
 $('fsBtn').onclick = () => { FULL = !FULL; renderForYou(); window.scrollTo(0, 0); };
+$('fltBtn').onclick = filterSheet; $('dsBtn').onclick = () => go('rate');
 
 function drawList() {
   const w = $('rankwrap'), rows = QUEUE.slice(0, 40);
@@ -545,7 +599,7 @@ function deckMsg() {
   if (BOOTING || building) { m.innerHTML = '<div>Finding your picks…</div>'; return; }
   if (!PM) { m.innerHTML = '<div>Rate a few titles first so I can learn your taste.</div><button class="btn" id="goRate">Start rating</button>'; $('goRate').onclick = () => go('rate'); return; }
   m.innerHTML = '<div>Nothing left with these filters.</div><button class="btn" id="relax">Change filters</button>';
-  $('relax').onclick = () => { FULL = false; renderForYou(); };
+  $('relax').onclick = filterSheet;
 }
 function syncDeck(pop) {
   const deck = $('deck'), want = QUEUE.slice(0, 2);
@@ -567,7 +621,7 @@ function makeCard(c) {
       <button class="tg" aria-pressed="${!!c.tog}">${c.tog ? '✓ Together' : '+ Together'}</button></div>
     <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r), r))}</div><div class="tags">${tagsFor(r)}</div>
       <div class="dirs"><button data-a="no" aria-label="Pass, or swipe left"><i>←</i>Pass</button><button data-a="seen" aria-label="Seen it, or swipe up"><i>↑</i>Seen it</button><button data-a="maybe" aria-label="Maybe, or swipe down"><i>↓</i>Maybe</button><button data-a="yes" class="yes" aria-label="Must watch, or swipe right"><i>→</i>Must watch</button></div>
-      <div class="tip">Swipe or tap a direction · tap the poster for details</div></div>`;
+      ${S.log.filter(x => x.action).length < 5 ? '<div class="tip">Swipe or tap a direction · tap the poster for details</div>' : ''}</div>`;
   el.querySelectorAll('.dirs button').forEach(b => b.onclick = () => act(b.dataset.a, c));
   el.querySelector('.tg').onclick = () => setTog(c, !c.tog);
   attachSwipe(el, c); return el;
@@ -635,7 +689,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- detail & rating sheets ---------- */
-function closeSheet() { $('sheet').classList.add('hide'); $('sheetIn').innerHTML = ''; }
+function closeSheet() { $('sheet').classList.add('hide'); $('sheetIn').className = 'in'; $('sheetIn').innerHTML = ''; }
 $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 function provHtml(list) { const s = svcSet(); return list.map(p => `<span class="prov ${s.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${IMG}w92${esc(p.logo)}" alt="">` : ''}${esc(p.name)}</span>`).join(''); }
@@ -643,10 +697,10 @@ function openDetail(r, c) {
   const pred = PM ? Engine.predict(PM, vec(r)) : null, k = r.key, mine = S.ratings[k] && S.ratings[k].score;
   const stats = [r.vote_count ? `<div class="stat"><b>${r.vote_avg.toFixed(1)}<small>/10</small></b><span>TMDB rating</span><span>${r.vote_count.toLocaleString()} vote${r.vote_count === 1 ? '' : 's'}</span></div>` : '',
     mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span></div>` : ''].join('');
-  const wl = S.watchlist[k], lvl = wl ? (wl.level === 'maybe' ? 'maybe' : 'must') : null;
   const where = r.stream.length ? provHtml(r.stream) : '<span class="muted">Not streaming on a subscription right now.</span>';
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
-  $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button></div>
+  $('sheetIn').className = 'in det';
+  $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button><button class="tg" id="dT"></button></div>
    <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
    ${stats ? `<div class="stats">${stats}</div>` : ''}
    ${pred && !mine ? `<p class="muted">${esc(why(PM, vec(r), r))}</p>` : ''}
@@ -657,17 +711,16 @@ function openDetail(r, c) {
    <h3 style="font-size:22px;margin-top:18px">Where to watch</h3><div class="provs">${where}</div>
    ${rb.length ? `<div class="muted" style="margin-top:10px;font-size:14px">Rent or buy: ${esc(rb.slice(0, 5).map(p => p.name).join(', '))}</div>` : ''}
    ${r.link ? `<p style="font-size:14px"><a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:inherit">See all options</a> <span class="muted">· data by JustWatch</span></p>` : ''}
-   <div class="row2"><button class="btn ${lvl === 'must' ? '' : 'ghost'}" id="dW">${lvl === 'must' ? '✓ Must watch' : 'Must watch'}</button><button class="btn ${lvl === 'maybe' ? '' : 'ghost'}" id="dM">${lvl === 'maybe' ? '✓ Maybe' : 'Maybe'}</button></div>
-   <div class="row2"><button class="btn ghost" id="dT"></button><button class="btn ghost" id="dR">${mine ? 'Change rating' : "I've seen it"}</button>${wl ? '<button class="btn ghost" id="dX">Remove from list</button>' : ''}</div></div>`;
+   </div><div class="dbar" id="dBar"></div>`;
   $('sheet').classList.remove('hide');
   const onDeck = !!c && isTop(c) && VIEW === 'foryou' && !listMode();
   const togOn = () => onDeck ? !!c.tog : !!S.together[k];
-  const paintTog = () => { $('dT').textContent = togOn() ? '✓ Watching together' : 'Watch together'; };
+  const paintTog = () => { $('dT').setAttribute('aria-pressed', togOn()); $('dT').textContent = togOn() ? '✓ Together' : '+ Together'; };
   paintTog();
   const setLevel = level => {
     closeSheet();
     if (onDeck) { commit(level === 'must' ? 'yes' : 'maybe', c); return; }
-    S.watchlist[k] = { ...(wl || snap(r)), level }; logAction(k, level === 'must' ? 'watchlist' : 'maybe');
+    S.watchlist[k] = { ...(S.watchlist[k] || snap(r)), level }; logAction(k, level === 'must' ? 'watchlist' : 'maybe');
     QUEUE = QUEUE.filter(x => x.r.key !== k); save(); toast(level === 'must' ? 'Saved as must watch' : 'Saved as maybe'); refresh();
   };
   $('sx').onclick = closeSheet;
@@ -677,7 +730,7 @@ function openDetail(r, c) {
     el.innerHTML = `<div class="row2" style="align-items:center"><button class="btn" id="dPlay">▶ Watch trailer</button><a href="${yt}" target="_blank" rel="noopener" class="muted" style="color:inherit;font-size:14px">Open in YouTube</a></div>`;
     $('dPlay').onclick = () => {
       const hero = $('sheetIn').querySelector('.hero'); if (!hero) return;
-      hero.querySelectorAll('img').forEach(i => i.remove());
+      hero.querySelectorAll('img').forEach(i => i.remove()); hero.classList.add('playing');
       const f = document.createElement('iframe');
       f.src = `https://www.youtube-nocookie.com/embed/${v.key}?autoplay=1&playsinline=1&rel=0`;
       f.title = v.name; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
@@ -686,19 +739,27 @@ function openDetail(r, c) {
       $('dPlay').textContent = '▶ Playing above';
     };
   });
-  $('dW').onclick = () => setLevel('must');
-  $('dM').onclick = () => setLevel('maybe');
+  // The bar mirrors the swipe card: Pass (on the deck) or Remove (on your list), Seen it, Maybe, Must watch
+  const paintBar = () => {
+    const wl = S.watchlist[k], lvl = wl ? (wl.level === 'maybe' ? 'maybe' : 'must') : null;
+    $('dBar').innerHTML = `${onDeck ? '<button id="dP">Pass</button>' : wl ? '<button id="dX">Remove</button>' : ''}<button id="dR">${mine ? 'Change rating' : 'Seen it'}</button>
+      <button id="dM" class="${lvl === 'maybe' ? 'on' : ''}">${lvl === 'maybe' ? '✓ Maybe' : 'Maybe'}</button><button id="dW" class="${lvl === 'must' || (!lvl && !mine) ? 'on' : ''}">${lvl === 'must' ? '✓ Must watch' : 'Must watch'}</button>`;
+    $('dW').onclick = () => setLevel('must');
+    $('dM').onclick = () => setLevel('maybe');
+    $('dR').onclick = () => { closeSheet(); rateSheet(r, refresh, onDeck ? { onRated: () => commit('seen', c) } : {}); };
+    if ($('dP')) $('dP').onclick = () => { closeSheet(); commit('no', c); };
+    if ($('dX')) $('dX').onclick = () => { delete S.watchlist[k]; delete S.together[k]; save(); closeSheet(); toast('Removed'); refresh(); };
+  };
+  paintBar();
   $('dT').onclick = () => {
     if (onDeck) { setTog(c, !c.tog); paintTog(); return; }
     if (S.together[k]) delete S.together[k]; else { S.together[k] = snap(r); if (!S.watchlist[k]) { S.watchlist[k] = { ...snap(r), level: 'must' }; QUEUE = QUEUE.filter(x => x.r.key !== k); } }
-    save(); paintTog(); refresh();
+    save(); paintTog(); paintBar(); refresh();
   };
-  $('dR').onclick = () => { closeSheet(); rateSheet(r, refresh, onDeck ? { onRated: () => commit('seen', c) } : {}); };
-  if ($('dX')) $('dX').onclick = () => { delete S.watchlist[k]; delete S.together[k]; save(); closeSheet(); toast('Removed'); refresh(); };
 }
 function rateSheet(r, after, opts = {}) {
   const cur = S.ratings[r.key], quick = !!opts.onRated, shownAt = performance.now();
-  $('sheetIn').innerHTML = `<div class="pad"><h2>${esc(r.title)}</h2><div class="muted">${esc(subline(r))}</div>
+  $('sheetIn').className = 'in'; $('sheetIn').innerHTML = `<div class="pad"><h2>${esc(r.title)}</h2><div class="muted">${esc(subline(r))}</div>
     ${r.media === 'tv' && !quick ? `<div class="row2"><label class="field" style="flex:1;margin:0"><span>Still watching? Season</span><input id="pS" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.s : '')}"></label><label class="field" style="flex:1;margin:0"><span>Episode</span><input id="pE" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.e : '')}"></label></div>` : ''}
     <p style="font-weight:600;margin-top:16px">How much did you like it?</p>
     <div class="nums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}" class="${cur && cur.score === n ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -728,21 +789,21 @@ const retrain = markDirty;
 function refresh() { ({ foryou: paintForYou, watchlist: renderWatchlist, together: renderTogether, library: renderLibrary, rate: drawOnb })[VIEW]?.(); }
 
 /* ---------- Watchlist / Watched / Together ---------- */
-function tile(k, x, extra = '') { return `<button class="tile" data-k="${esc(k)}">${x.poster ? `<img src="${IMG}w342${esc(x.poster)}" alt="" loading="lazy">` : `<div class="ph">${esc(x.title)}</div>`}<span class="b"><b>${esc(x.title)}</b><span class="s">${esc([x.year, x.media === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · '))}</span>${extra}</span></button>`; }
+function tile(k, x, extra = '', badge = '') { return `<button class="tile" data-k="${esc(k)}">${badge ? `<span class="rb">${esc(badge)}</span>` : ''}${x.poster ? `<img src="${IMG}w342${esc(x.poster)}" alt="" loading="lazy">` : `<div class="ph">${esc(x.title)}</div>`}<span class="b"><b>${esc(x.title)}</b><span class="s">${esc([x.year, x.media === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · '))}</span>${extra}</span></button>`; }
 async function openKey(k) { const r = await detail(k); if (r) openDetail(r); else toast('Could not load that title.'); }
 function bindTiles(root) { root.querySelectorAll('.tile').forEach(b => b.onclick = () => openKey(b.dataset.k)); }
 // Genres: TV and movies name a few differently on TMDB, so fold them into one set
 const GENRE_MAP = { 'Action & Adventure': ['Action', 'Adventure'], 'Sci-Fi & Fantasy': ['Science Fiction', 'Fantasy'], 'War & Politics': ['War'] };
 const genresOf = r => r ? [...new Set(r.genres.flatMap(g => GENRE_MAP[g] || [g]))] : [];
 const inGenre = (o, g) => g === 'all' || genresOf(o.r).includes(g);
-function genreChips(rows, cur) {
+function genreChips(rows, cur, lead = '') {
   const n = new Map(); rows.forEach(o => genresOf(o.r).forEach(g => n.set(g, (n.get(g) || 0) + 1)));
   const gs = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return `<div class="chips" role="group" aria-label="Filter by genre"><button class="chip" data-g="all" aria-pressed="${cur === 'all'}">All genres</button>${gs.map(([g, c]) => `<button class="chip" data-g="${esc(g)}" aria-pressed="${cur === g}">${esc(g)} · ${c}</button>`).join('')}</div>`;
+  return `<div class="chips" role="group" aria-label="Filter by genre">${lead}<button class="chip" data-g="all" aria-pressed="${cur === 'all'}">All genres</button>${gs.map(([g, c]) => `<button class="chip" data-g="${esc(g)}" aria-pressed="${cur === g}">${esc(g)} · ${c}</button>`).join('')}</div>`;
 }
 function bindGenre(v, set) {
   v.querySelectorAll('[data-g]').forEach(b => b.onclick = () => set(b.dataset.g));
-  const on = v.querySelector('.chips [aria-pressed=true]'); if (on && on.dataset.g !== 'all') on.scrollIntoView({ inline: 'center', block: 'nearest' });
+  const on = v.querySelector('.chips [data-g][aria-pressed=true]'); if (on && on.dataset.g !== 'all') on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 let WLG = 'all', LIBG = 'all', LIBSORT = 'high', WLT = 'all', LIBT = 'all';
 const inType = (o, t) => t === 'all' || (o.x.media || o.k.split('-')[0]) === t;
@@ -768,15 +829,35 @@ async function renderWatchlist() {
   v.innerHTML = `${typeChips(all, WLT)}${genreChips(typed, WLG)}<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
   bindTiles(v); bindGenre(v, g => { WLG = g; renderWatchlist(); }); bindType(v, t => { WLT = t; renderWatchlist(); });
 }
+// Taste codes are swapped here: copy yours for your partner, paste theirs
+const codeSetup = partner => `<div class="setup">
+    <div class="step"><span class="num">1</span><div><b>Send your partner your taste code</b><button class="btn wide" id="cpy">Copy my taste code</button><input id="myCode" class="hide" readonly aria-label="My taste code"></div></div>
+    <div class="step"><span class="num">2</span><div><label for="pc"><b>${partner ? `Paste ${esc(partner.name)}'s newest code` : 'Paste theirs'}</b></label><input id="pc" placeholder="Paste here" autocomplete="off"><button class="btn ghost wide" id="pcSave">${partner ? 'Replace' : 'Use this code'}</button></div></div></div>
+  <p class="muted" style="font-size:13px">A taste code holds your ratings, passes and saved titles. Nothing else leaves this phone.</p>${partner ? `<div class="row2" style="margin-top:0"><button class="btn ghost" id="pcDel">Remove ${esc(partner.name)}</button></div>` : ''}`;
+async function copyTaste() {
+  try { await navigator.clipboard.writeText(tasteCode()); toast('Taste code copied'); }
+  catch (e) { const m = $('myCode'); if (m) { m.value = tasteCode(); m.classList.remove('hide'); m.focus(); m.select(); } toast('Copy it from the box'); }
+}
+function setPartner(raw) {
+  try {
+    const d = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    S.partner = { name: d.n || 'Partner', ratings: Object.fromEntries(Object.entries(d.r).map(([k, sc]) => [k, { score: sc }])), passes: Array.isArray(d.p) ? d.p : [], saved: Object.fromEntries(Object.entries(d.w || {}).map(([k, l]) => [k, l === 'y' ? 'maybe' : 'must'])), code: raw.length + ':' + raw.slice(-40) };
+    PARTNER = null; save(); toast(`Using ${S.partner.name}'s taste`); return true;
+  } catch (e) { toast('That code could not be read.'); return false; }
+}
 async function renderTogether() {
   const v = $('v-together'), ks = Object.keys(S.together);
   const partner = S.partner;
   v.innerHTML = `<div class="sec"><h2>Our list</h2><span class="muted">${ks.length} saved</span></div>
     ${ks.length ? `<div class="grid">${ks.map(k => tile(k, S.together[k])).join('')}</div>` : '<p class="muted">Tap "+ Together" on a suggestion before you save it, and it lands here for the two of you.</p>'}
     <div class="sec"><h2>Picks for both of you</h2></div>
-    ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it; anything either of you passed on, or you've both seen, is left out.</p><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
-      : `<p class="muted">Import your partner's taste code in Settings to get picks you'd both enjoy.</p><button class="btn ghost" id="goSet">Open Settings</button>`}`;
-  bindTiles(v); if ($('goSet')) $('goSet').onclick = () => go('settings');
+    ${partner ? `<p class="muted">Using ${esc(partner.name)}'s taste code (${Object.keys(partner.ratings).length} ratings). Ranked so neither of you is likely to dislike it; anything either of you passed on, or you've both seen, is left out.</p>
+      <details class="codes"><summary class="chip">Update taste codes</summary>${codeSetup(partner)}</details><div id="joint" class="rank"><div class="empty">Working out joint picks…</div></div>`
+      : `<p class="muted">Swap taste codes with your partner to get picks you'd both enjoy.</p>${codeSetup(null)}`}`;
+  bindTiles(v);
+  $('cpy').onclick = copyTaste;
+  $('pcSave').onclick = () => { if (setPartner($('pc').value.trim())) renderTogether(); };
+  if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderTogether(); };
   if (!partner || !PM) return;
   if (!PARTNER || PARTNER.code !== partner.code) { const m = await fitPerson(partner.ratings, { passes: partner.passes || [], saved: partner.saved || {} }); PARTNER = m && Object.assign(m, { code: partner.code }); }
   if (VIEW !== 'together' || !$('joint')) return;
@@ -826,14 +907,12 @@ async function renderLibrary() {
   const recent = (a, b) => (b.x.rated || 0) - (a.x.rated || 0);
   const by = { high: (a, b) => b.x.score - a.x.score || recent(a, b), low: (a, b) => a.x.score - b.x.score || recent(a, b), recent }[LIBSORT];
   const rows = typed.filter(o => inGenre(o, LIBG)).sort(by), wip = rows.filter(o => o.x.progress);
-  v.innerHTML = `<div class="row2" style="margin-top:0"><button class="btn" id="moreRate">Rate more titles</button></div>${typeChips(all, LIBT)}${genreChips(typed, LIBG)}
-    ${wip.length ? `<div class="sec"><h2>In progress</h2></div><div class="grid">${wip.map(o => tile(o.k, o.x, `<span class="s">On S${esc(o.x.progress.s || '?')} E${esc(o.x.progress.e || '?')}</span>`)).join('')}</div>` : ''}
-    <div class="sec"><h2>Rated <span class="muted" style="font:400 15px var(--bf)">${rows.length}</span></h2>
-      <select class="chip" id="libSort" aria-label="Sort by"><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="recent">Recently rated</option></select></div>
-    <div class="grid">${rows.map(o => tile(o.k, o.x, `<span class="sc">${o.x.score}/10</span>`)).join('')}</div>`;
+  const sortSel = '<select class="chip dd" id="libSort" aria-label="Sort by"><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="recent">Recently rated</option></select>';
+  v.innerHTML = `${typeChips(all, LIBT)}${genreChips(typed, LIBG, sortSel)}
+    ${wip.length ? `<div class="sec" style="margin-top:8px"><h2>In progress</h2></div><div class="grid">${wip.map(o => tile(o.k, o.x, `<span class="s">On S${esc(o.x.progress.s || '?')} E${esc(o.x.progress.e || '?')}</span>`, o.x.score)).join('')}</div><div class="sec"><h2>Rated</h2></div>` : ''}
+    <div class="grid">${rows.map(o => tile(o.k, o.x, '', o.x.score)).join('')}</div>`;
   $('libSort').value = LIBSORT; $('libSort').onchange = e => { LIBSORT = e.target.value; renderLibrary(); };
   bindTiles(v);
-  $('moreRate').onclick = () => go('rate');
   bindGenre(v, g => { LIBG = g; renderLibrary(); }); bindType(v, t => { LIBT = t; renderLibrary(); });
 }
 
@@ -1054,10 +1133,8 @@ function renderSettings() {
     <div class="row2"><button class="btn" id="exp">Export my data</button><button class="btn ghost" id="imp">Import a file</button></div><input type="file" id="impF" accept=".json,.zip,.csv,application/json,application/zip,text/csv" multiple class="hide">
     <p class="muted" style="font-size:13px">Import takes a backup from this app, your Netflix viewing history (netflix.com → Account → Profile → Viewing activity → Download all) or a Letterboxd export (Settings → Data → Export your data).</p><div id="impMsg" class="muted"></div>
     <div class="sec"><h2>Watch together</h2></div>
-    <p class="muted">Share your taste code with your partner, and paste theirs here for joint picks. It holds only your ratings.</p>
-    <div class="row2"><button class="btn ghost" id="cpy">Copy my taste code</button></div>
-    <label class="field"><span>Partner's taste code</span><input id="pc" placeholder="Paste here" value=""></label>
-    <div class="row2"><button class="btn ghost" id="pcSave">${S.partner ? 'Replace' : 'Use this code'}</button>${S.partner ? `<button class="btn ghost" id="pcDel">Remove ${esc(S.partner.name)}</button>` : ''}</div>
+    <p class="muted">Taste codes are in the Together tab now: copy yours and paste your partner's there.</p>
+    <div class="row2"><button class="btn ghost" id="goTog">Open Together</button></div>
     <div class="sec"><h2>TMDB token</h2></div>
     <label class="field"><span>API Read Access Token (stays on this phone)</span><input id="tk" type="password" value="${esc(token())}"></label>
     <div class="row2"><button class="btn ghost" id="tkSave">Save token</button><button class="btn ghost" id="refresh">Refresh suggestions now</button></div>
@@ -1081,15 +1158,14 @@ function renderSettings() {
     }
     try { const d = JSON.parse(await fs.find(isJson).text()); if (d.token) try { localStorage.setItem('watch_token', d.token); } catch (err) {} const n = mergeImport(d); save(); retrain(); toast(`Imported ${n} ratings${d.queue ? ` and ${d.queue.length} titles to rate` : ''}`); } catch (err) { toast('That file could not be read.'); }
   };
-  $('cpy').onclick = async () => { try { await navigator.clipboard.writeText(tasteCode()); toast('Taste code copied'); } catch (e) { $('pc').value = tasteCode(); toast('Copy it from the box below'); } };
-  $('pcSave').onclick = () => { try { const d = JSON.parse(decodeURIComponent(escape(atob($('pc').value.trim())))); const raw = $('pc').value.trim(); S.partner = { name: d.n || 'Partner', ratings: Object.fromEntries(Object.entries(d.r).map(([k, s]) => [k, { score: s }])), passes: Array.isArray(d.p) ? d.p : [], saved: Object.fromEntries(Object.entries(d.w || {}).map(([k, l]) => [k, l === 'y' ? 'maybe' : 'must'])), code: raw.length + ':' + raw.slice(-40) }; PARTNER = null; save(); toast(`Using ${S.partner.name}'s taste`); renderSettings(); } catch (e) { toast('That code could not be read.'); } };
-  if ($('pcDel')) $('pcDel').onclick = () => { S.partner = null; PARTNER = null; save(); renderSettings(); };
+  $('goTog').onclick = () => go('together', true);
   $('tkSave').onclick = () => { try { localStorage.setItem('watch_token', $('tk').value.trim()); } catch (e) {} toast('Token saved'); };
   $('refresh').onclick = async () => { go('foryou'); await buildPool(true); rank(); renderForYou(); };
   $('reset').onclick = () => { $('sheetIn').innerHTML = `<div class="pad"><h2>Reset the app?</h2><p>This clears your ratings, lists and settings in this app and starts setup again. Nothing else on your phone is touched. Export first if you want a copy.</p><div class="row2"><button class="btn ghost" id="no">Keep it</button><button class="btn" id="yes" style="background:var(--bad)">Reset app</button></div></div>`; $('sheet').classList.remove('hide'); $('no').onclick = closeSheet; $('yes').onclick = async () => { NOSAVE = true; try { localStorage.clear(); } catch (e) {} await idb.clear(); location.reload(); }; };
 }
 
 /* ---------- first run ---------- */
+let setupTok = null;   // what has been typed into the key box, kept while the page redraws
 function renderSetup() {
   const v = $('v-setup'), p = S.profile || { name: '', theme: new URLSearchParams(location.search).get('icon') === 'rose' ? 'rose' : 'midnight', services: [8, 1899, 15, 337, 9, 350] };
   v.innerHTML = `<h2 style="font-size:clamp(34px,8vw,48px);margin:10px 0 6px">Your own movie & TV picks</h2>
@@ -1097,13 +1173,14 @@ function renderSetup() {
     <label class="field"><span>Your name</span><input id="uN" value="${esc(p.name)}" autocomplete="given-name"></label>
     <div class="field"><span>Colors</span><div class="chips"><button class="chip" data-t="midnight" aria-pressed="${p.theme === 'midnight'}">Midnight & olive</button><button class="chip" data-t="rose" aria-pressed="${p.theme === 'rose'}">Rose & cream</button></div></div>
     <div class="field"><span>Streaming services you have</span><div class="chips" style="flex-wrap:wrap">${SERVICES.map(([id, n]) => `<button class="chip" data-s="${id}" aria-pressed="${p.services.includes(id)}">${n}</button>`).join('')}</div></div>
-    <label class="field"><span>TMDB key (themoviedb.org → Settings → API → API Read Access Token or API Key)</span><input id="uT" type="password" value="${esc(token())}"></label>
+    <label class="field"><span>TMDB key (themoviedb.org → Settings → API → API Read Access Token or API Key)</span><input id="uT" type="password" value="${esc(setupTok ?? token())}"></label>
     <div class="row2"><button class="btn wide" id="uGo">Start</button></div>
     <div class="row2"><button class="btn ghost wide" id="uImp">Set up from a file</button></div><input type="file" id="uImpF" accept=".json,application/json" class="hide">
     <p class="muted" style="font-size:14px">Got a setup file from someone? Tap above and choose it.</p>`;
   S.profile = p; theme();
-  v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { p.theme = b.dataset.t; theme(); renderSetup(); });
-  v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; renderSetup(); });
+  const keep = () => { p.name = $('uN').value; setupTok = $('uT').value; };   // choosing a colour or service redraws the page: keep what was typed
+  v.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { keep(); p.theme = b.dataset.t; theme(); renderSetup(); });
+  v.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { keep(); const id = +b.dataset.s; p.services = p.services.includes(id) ? p.services.filter(x => x !== id) : [...p.services, id]; renderSetup(); });
   $('uImp').onclick = () => $('uImpF').click();
   $('uImpF').onchange = async e => {
     try {
