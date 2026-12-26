@@ -183,6 +183,14 @@ html[data-theme=rose] .tile .sc{color:var(--acc)}
 .prov.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
 .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .row2 .btn{flex:1 1 150px}
+.stats{display:flex;gap:10px;margin-top:14px}
+.stat{flex:1 1 0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 14px}
+.stat b{display:block;font:800 30px/1.1 var(--bf)}
+.stat b small{font-size:15px;font-weight:600;color:var(--mute)}
+.stat span{display:block;font-size:13px;line-height:1.35;color:var(--mute)}
+.stat b+span{margin-top:2px;color:var(--ink);font-weight:600}
+.stat.you b{color:var(--acc2)}
+html[data-theme=rose] .stat.you b{color:var(--acc)}
 </style>
 <div id="sheet" class="sheet hide" role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
 
@@ -632,13 +640,16 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 function provHtml(list) { const s = svcSet(); return list.map(p => `<span class="prov ${s.has(p.id) ? 'mine' : ''}">${p.logo ? `<img src="${IMG}w92${esc(p.logo)}" alt="">` : ''}${esc(p.name)}</span>`).join(''); }
 function openDetail(r, c) {
-  const pred = PM ? Engine.predict(PM, vec(r)) : null, k = r.key;
+  const pred = PM ? Engine.predict(PM, vec(r)) : null, k = r.key, mine = S.ratings[k] && S.ratings[k].score;
+  const stats = [r.vote_count ? `<div class="stat"><b>${r.vote_avg.toFixed(1)}<small>/10</small></b><span>TMDB rating</span><span>${r.vote_count.toLocaleString()} vote${r.vote_count === 1 ? '' : 's'}</span></div>` : '',
+    mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span></div>` : ''].join('');
   const wl = S.watchlist[k], lvl = wl ? (wl.level === 'maybe' ? 'maybe' : 'must') : null;
   const where = r.stream.length ? provHtml(r.stream) : '<span class="muted">Not streaming on a subscription right now.</span>';
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button></div>
    <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
-   ${pred ? `<p><b>${pred.toFixed(1)}</b> predicted for you · ${esc(why(PM, vec(r), r))}${r.vote_count ? ` · TMDB ${r.vote_avg.toFixed(1)} (${r.vote_count.toLocaleString()} votes)` : ''}</p>` : ''}
+   ${stats ? `<div class="stats">${stats}</div>` : ''}
+   ${pred && !mine ? `<p class="muted">${esc(why(PM, vec(r), r))}</p>` : ''}
    <div id="dTr" data-k="${esc(k)}"></div>
    <p>${esc(r.overview)}</p>
    ${r.makers.length ? `<p class="muted">${r.media === 'movie' ? 'Directed by' : 'Created by'} ${esc(r.makers.slice(0, 2).join(', '))}</p>` : ''}
@@ -647,7 +658,7 @@ function openDetail(r, c) {
    ${rb.length ? `<div class="muted" style="margin-top:10px;font-size:14px">Rent or buy: ${esc(rb.slice(0, 5).map(p => p.name).join(', '))}</div>` : ''}
    ${r.link ? `<p style="font-size:14px"><a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:inherit">See all options</a> <span class="muted">· data by JustWatch</span></p>` : ''}
    <div class="row2"><button class="btn ${lvl === 'must' ? '' : 'ghost'}" id="dW">${lvl === 'must' ? '✓ Must watch' : 'Must watch'}</button><button class="btn ${lvl === 'maybe' ? '' : 'ghost'}" id="dM">${lvl === 'maybe' ? '✓ Maybe' : 'Maybe'}</button></div>
-   <div class="row2"><button class="btn ghost" id="dT"></button><button class="btn ghost" id="dR">I've seen it</button>${wl ? '<button class="btn ghost" id="dX">Remove from list</button>' : ''}</div></div>`;
+   <div class="row2"><button class="btn ghost" id="dT"></button><button class="btn ghost" id="dR">${mine ? 'Change rating' : "I've seen it"}</button>${wl ? '<button class="btn ghost" id="dX">Remove from list</button>' : ''}</div></div>`;
   $('sheet').classList.remove('hide');
   const onDeck = !!c && isTop(c) && VIEW === 'foryou' && !listMode();
   const togOn = () => onDeck ? !!c.tog : !!S.together[k];
@@ -821,7 +832,7 @@ async function renderLibrary() {
       <select class="chip" id="libSort" aria-label="Sort by"><option value="high">Highest rated</option><option value="low">Lowest rated</option><option value="recent">Recently rated</option></select></div>
     <div class="grid">${rows.map(o => tile(o.k, o.x, `<span class="sc">${o.x.score}/10</span>`)).join('')}</div>`;
   $('libSort').value = LIBSORT; $('libSort').onchange = e => { LIBSORT = e.target.value; renderLibrary(); };
-  v.querySelectorAll('.tile').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) rateSheet(r, renderLibrary); });
+  bindTiles(v);
   $('moreRate').onclick = () => go('rate');
   bindGenre(v, g => { LIBG = g; renderLibrary(); }); bindType(v, t => { LIBT = t; renderLibrary(); });
 }
