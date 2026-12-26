@@ -178,6 +178,11 @@ html[data-theme=rose] .tile .sc{color:var(--acc)}
 details.codes{margin:0 0 14px}
 details.codes>summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer}
 details.codes>summary::-webkit-details-marker{display:none}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:4px 0 10px;border:1px solid var(--line);border-radius:16px;background:var(--bg2)}
+.seg button{min-height:48px;border-radius:12px;display:grid;align-content:center;justify-items:center;line-height:1.2;color:var(--mute)}
+.seg button b{font-size:14px;font-weight:600;white-space:nowrap}
+.seg button span{font-size:12px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--on)}
 .sec{margin:22px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .sec h2{font-size:26px}
 </style>
@@ -435,6 +440,7 @@ function showProg(i, n) { $('loading').classList.remove('hide'); $('pbar').style
 function hideProg() { $('loading').classList.add('hide'); }
 
 /* ---------- ranking ---------- */
+const fitsLength = (r, v) => v === 'short' ? r.media === 'movie' && !!r.runtime && r.runtime < 90 : v === 'mid' ? !!r.runtime && r.runtime < 120 : v === 'ep' ? r.media === 'tv' && !!r.runtime && r.runtime <= 35 : true;
 function passes(r) {
   const f = S.filters;
   if (S.ratings[r.key] || S.dismissed[r.key] || S.watchlist[r.key] || (S.seen && S.seen[r.key])) return false;
@@ -442,9 +448,7 @@ function passes(r) {
   if (f.media !== 'all' && r.media !== f.media) return false;
   if (f.services && !onMine(r).length && !THEATERS.has(r.key) && !SOON.has(r.key)) return false;
   if (!MOODS[f.mood][1](r)) return false;
-  if (f.runtime === 'short' && !(r.media === 'movie' && r.runtime && r.runtime < 90)) return false;
-  if (f.runtime === 'mid' && !(r.runtime && r.runtime < 120)) return false;
-  if (f.runtime === 'ep' && !(r.media === 'tv' && r.runtime && r.runtime <= 35)) return false;
+  if (!fitsLength(r, f.runtime)) return false;
   if (f.fresh && daysAgo(r.date) > 120) return false;
   return true;
 }
@@ -546,22 +550,23 @@ function renderFilters() {
 }
 const FILTER0 = { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false };
 const paintFltBtn = () => { const f = S.filters, n = [f.fresh, f.media !== 'all', f.mood !== 'any', f.runtime !== 'any'].filter(Boolean).length; $('fltN').textContent = n; $('fltN').classList.toggle('hide', !n); };
-function filterSheet() {
-  const f = S.filters, opt = (k, v, l) => `<button class="chip" data-k="${k}" data-v="${v}">${l}</button>`;
+// o: { f: the filter object to edit, def: its defaults, apply: what to redraw, done: label of the close button }. With no o it edits the For you filters.
+function filterSheet(o = {}) {
+  const f = o.f || S.filters, def = o.def || FILTER0, apply = o.apply || (() => { save(); rank(); renderForYou(); }), opt = (k, v, l) => `<button class="chip" data-k="${k}" data-v="${v}">${l}</button>`;
   const grp = (title, html) => `<div class="field"><span>${title}</span><div class="chips" style="flex-wrap:wrap;padding-bottom:0">${html}</div></div>`;
   $('sheetIn').className = 'in';
   $('sheetIn').innerHTML = `<div class="pad"><h2>Filters</h2>
     ${grp('Show', '<button class="chip" data-f="services">My services</button><button class="chip" data-f="fresh">New</button>')}
-    ${grp('Type', opt('media', 'all', 'Movies &amp; TV') + opt('media', 'movie', 'Movies') + opt('media', 'tv', 'TV'))}
+    ${'media' in f ? grp('Type', opt('media', 'all', 'Movies &amp; TV') + opt('media', 'movie', 'Movies') + opt('media', 'tv', 'TV')) : ''}
     ${grp('Mood', Object.entries(MOODS).map(([k, [l]]) => opt('mood', k, l)).join(''))}
     ${grp('Length', Object.entries(RUNTIMES).map(([k, l]) => opt('runtime', k, l)).join(''))}
-    <div class="row2"><button class="btn ghost" id="fReset">Reset</button><button class="btn" id="fDone">Show picks</button></div></div>`;
+    <div class="row2"><button class="btn ghost" id="fReset">Reset</button><button class="btn" id="fDone">${o.done || 'Show picks'}</button></div></div>`;
   $('sheet').classList.remove('hide');
   const chips = [...$('sheetIn').querySelectorAll('.chip')];
   const paint = () => chips.forEach(b => b.setAttribute('aria-pressed', b.dataset.f ? !!f[b.dataset.f] : f[b.dataset.k] === b.dataset.v));
-  const changed = () => { save(); rank(); renderForYou(); paint(); };
+  const changed = () => { apply(); paint(); };
   chips.forEach(b => b.onclick = () => { if (b.dataset.f) f[b.dataset.f] = !f[b.dataset.f]; else f[b.dataset.k] = b.dataset.v; changed(); });
-  $('fReset').onclick = () => { Object.assign(f, FILTER0); changed(); };
+  $('fReset').onclick = () => { Object.assign(f, def); changed(); };
   $('fDone').onclick = closeSheet;
   paint();
 }
@@ -576,7 +581,7 @@ function renderForYou() {
 }
 function paintForYou() { if (VIEW !== 'foryou') return; if (listMode()) drawList(); else syncDeck(); }
 $('fsBtn').onclick = () => { FULL = !FULL; renderForYou(); window.scrollTo(0, 0); };
-$('fltBtn').onclick = filterSheet; $('dsBtn').onclick = () => go('rate');
+$('fltBtn').onclick = () => filterSheet(); $('dsBtn').onclick = () => go('rate');
 
 function drawList() {
   const w = $('rankwrap'), rows = QUEUE.slice(0, 40);
@@ -599,7 +604,7 @@ function deckMsg() {
   if (BOOTING || building) { m.innerHTML = '<div>Finding your picks…</div>'; return; }
   if (!PM) { m.innerHTML = '<div>Rate a few titles first so I can learn your taste.</div><button class="btn" id="goRate">Start rating</button>'; $('goRate').onclick = () => go('rate'); return; }
   m.innerHTML = '<div>Nothing left with these filters.</div><button class="btn" id="relax">Change filters</button>';
-  $('relax').onclick = filterSheet;
+  $('relax').onclick = () => filterSheet();
 }
 function syncDeck(pop) {
   const deck = $('deck'), want = QUEUE.slice(0, 2);
@@ -812,6 +817,11 @@ function typeChips(all, cur) {
   return `<div class="chips" role="group" aria-label="Movies or TV">${[['all', 'Movies & TV', all.length], ['movie', 'Movies', n('movie')], ['tv', 'TV shows', n('tv')]].map(([k, l, c]) => `<button class="chip" data-t="${k}" aria-pressed="${cur === k}">${l} · ${c}</button>`).join('')}</div>`;
 }
 const bindType = (v, set) => v.querySelectorAll('.chips [data-t]').forEach(b => b.onclick = () => set(b.dataset.t));
+// Watchlist filters: the For you set without Type (Movies/TV is a chip row here). Off by default, kept until the app is closed.
+const WLF0 = { services: false, fresh: false, mood: 'any', runtime: 'any' }, WLF = { ...WLF0 };
+let WLL = 'all';   // which part of the list is showing: all, must or maybe
+const wlActive = () => [WLF.services, WLF.fresh, WLF.mood !== 'any', WLF.runtime !== 'any'].filter(Boolean).length;
+const wlPass = r => !wlActive() || (!!r && (!WLF.services || onMine(r).length > 0) && (!WLF.fresh || daysAgo(r.date) <= 120) && MOODS[WLF.mood][1](r) && fitsLength(r, WLF.runtime));
 async function renderWatchlist() {
   const v = $('v-watchlist'), ks = Object.keys(S.watchlist);
   if (!ks.length) { v.innerHTML = '<div class="empty">Nothing saved yet. Swipe right on a suggestion for must watch, or down for maybe.</div>'; return; }
@@ -819,14 +829,21 @@ async function renderWatchlist() {
   await warm(ks, 3);
   const recs = await Promise.all(ks.map(k => detail(k)));
   if (VIEW !== 'watchlist') return;
-  const all = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x);
-  const typed = all.filter(o => inType(o, WLT));
+  const nF = wlActive(), all = ks.map((k, i) => ({ k, x: S.watchlist[k], r: recs[i], pred: recs[i] && PM ? Engine.predict(PM, vec(recs[i])) : null })).filter(o => o.x && wlPass(o.r));
+  // Must watch / Maybe comes first; the Movies/TV and genre chips then count within that choice
+  const lvl = o => o.x.level === 'maybe' ? 'maybe' : 'must', lev = all.filter(o => WLL === 'all' || lvl(o) === WLL);
+  const seg = `<div class="seg" role="group" aria-label="Which part of your list">${[['all', 'All', all.length], ['must', 'Must watch', all.filter(o => lvl(o) === 'must').length], ['maybe', 'Maybe', all.length - all.filter(o => lvl(o) === 'must').length]].map(([k, l, c]) => `<button data-l="${k}" aria-pressed="${WLL === k}"><b>${l}</b><span>${c}</span></button>`).join('')}</div>`;
+  const typed = lev.filter(o => inType(o, WLT));
   if (!typed.some(o => inGenre(o, WLG))) WLG = 'all';
   const rows = typed.filter(o => inGenre(o, WLG));
   const by = (a, b) => (b.pred ?? -1) - (a.pred ?? -1) || (b.x.t || 0) - (a.x.t || 0);
   const where = r => { const m = onMine(r); return m.length ? m.map(p => p.name).join(', ') : r.stream.length ? r.stream[0].name : 'Rent or buy'; };
-  const sect = (title, list) => list.length ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div><div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
-  v.innerHTML = `${typeChips(all, WLT)}${genreChips(typed, WLG)}<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${sect('Must watch', rows.filter(o => o.x.level !== 'maybe'))}${sect('Maybe', rows.filter(o => o.x.level === 'maybe'))}`;
+  const sect = (title, list) => list.length ? `${WLL === 'all' ? `<div class="sec"><h2>${title}</h2><span class="muted">${list.length}</span></div>` : ''}<div class="grid">${list.sort(by).map(o => tile(o.k, o.x, `${o.pred != null ? `<span class="sc">${o.pred.toFixed(1)} for you</span>` : ''}<span class="s">${esc(o.r ? where(o.r) : '')}</span>`)).join('')}</div>` : '';
+  const plain = !nF && WLT === 'all' && WLG === 'all';   // an empty Must watch or Maybe, rather than filters hiding everything
+  v.innerHTML = `${seg}${typeChips(lev, WLT)}${genreChips(typed, WLG, `<button class="chip" id="wlFlt" aria-pressed="${nF > 0}">Filters${nF ? ' · ' + nF : ''}</button>`)}<p class="muted">Strongest recommendations first. Tap a title for where to watch, or to move or remove it.</p>${rows.length ? sect('Must watch', rows.filter(o => o.x.level !== 'maybe')) + sect('Maybe', rows.filter(o => o.x.level === 'maybe')) : plain ? `<div class="empty">${WLL === 'maybe' ? 'No maybes yet. Swipe down on a suggestion to save one.' : 'No must watches yet. Swipe right on a suggestion to save one.'}</div>` : '<div class="empty">Nothing here matches these filters.</div><div class="row2"><button class="btn ghost" id="wlClear">Clear filters</button></div>'}`;
+  v.querySelectorAll('.seg [data-l]').forEach(b => b.onclick = () => { WLL = b.dataset.l; renderWatchlist(); });
+  $('wlFlt').onclick = () => filterSheet({ f: WLF, def: WLF0, apply: renderWatchlist, done: 'Show my list' });
+  if ($('wlClear')) $('wlClear').onclick = () => { Object.assign(WLF, WLF0); WLT = 'all'; WLG = 'all'; renderWatchlist(); };
   bindTiles(v); bindGenre(v, g => { WLG = g; renderWatchlist(); }); bindType(v, t => { WLT = t; renderWatchlist(); });
 }
 // Taste codes are swapped here: copy yours for your partner, paste theirs
