@@ -615,9 +615,18 @@ const snap = r => ({ title: r.title, media: r.media, year: r.year, poster: r.pos
 const posterImg = (r, size = 'w500', cls = 'p') => r.poster ? `<img class="${cls}" src="${IMG}${size}${esc(r.poster)}" alt="" loading="lazy" decoding="async">` : '';
 const preloaded = new Set();
 function preload(path, size = 'w780') { const u = IMG + size + path; if (!preloaded.has(u)) { preloaded.add(u); new Image().src = u; } }
+// The language a title was made in, when that is not English: "Korean". TMDB has a few codes of its own (cn = Cantonese, xx = none).
+const LANG_FIX = { cn: 'Cantonese', xx: '', zxx: '', und: '' };
+let langNames = null;
+function langOf(r) {
+  const l = r && r.lang; if (!l || l === 'en') return '';
+  if (l in LANG_FIX) return LANG_FIX[l];
+  try { langNames = langNames || new Intl.DisplayNames(['en'], { type: 'language' }); const n = langNames.of(l); return n && n !== l ? n : ''; } catch (e) { return ''; }
+}
 function tagsFor(r) {
-  const t = [], mine = onMine(r);
+  const t = [], mine = onMine(r), lang = langOf(r);
   if (mine.length) t.push(`<span class="badge mine">${esc(mine[0].name)}</span>`);
+  if (lang) t.push(`<span class="badge">In ${esc(lang)}</span>`);
   if (r.vote_count) t.push(`<span class="badge">TMDB ${r.vote_avg.toFixed(1)}</span>`);
   if (THEATERS.has(r.key) && (r.theat === undefined || (r.theat && daysAgo(r.theat) <= 75))) t.push('<span class="badge">In theaters</span>');   // needs a US theatrical date in the last 75 days
   if (SOON.has(r.key)) t.push('<span class="badge">Coming soon</span>');
@@ -818,7 +827,7 @@ function openDetail(r, c) {
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').className = 'in det';
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button><button class="tg" id="dT"></button></div>
-   <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
+   <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}${langOf(r) ? ' · In ' + esc(langOf(r)) : ''}</div>
    ${stats ? `<div class="stats">${stats}</div>` : ''}
    ${pred && !mine ? `<p class="muted">${esc(why(PM, vec(r), r))}</p>` : ''}
    <div id="dTr" data-k="${esc(k)}"></div>
