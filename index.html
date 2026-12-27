@@ -89,6 +89,11 @@ select.chip{appearance:none;padding-right:14px}
 .card .art::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:70px;background:linear-gradient(transparent,var(--card));pointer-events:none}
 .card .noimg{width:100%;height:100%;display:grid;place-items:center;padding:30px;text-align:center;font:var(--hw) 30px/1.1 var(--hf)}
 .card .info{padding:2px 18px 14px;background:var(--card)}
+.lang{display:inline-block;vertical-align:middle;position:relative;top:-.1em;font:600 9px/1 var(--bf);letter-spacing:.07em;text-transform:uppercase;padding:2.5px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--mute) 55%,transparent);color:var(--mute);white-space:nowrap}
+h2 .lang{top:-.22em}
+.ttl{display:flex;align-items:flex-start;gap:8px}
+.ttl h2{min-width:0}
+.ttl .lang{flex:none;top:0;margin-top:clamp(9px,2.5vw,14px)}
 .card h2{font-size:clamp(26px,7vw,38px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card .sub{font-size:14px;color:var(--mute);margin-top:4px}
 .card .why{font-size:15px;margin-top:6px}
@@ -533,8 +538,9 @@ function hideProg() { $('loading').classList.add('hide'); }
 
 /* ---------- ranking ---------- */
 const fitsLength = (r, v) => v === 'short' ? r.media === 'movie' && !!r.runtime && r.runtime < 90 : v === 'mid' ? !!r.runtime && r.runtime < 120 : v === 'ep' ? r.media === 'tv' && !!r.runtime && r.runtime <= 35 : true;
-function passes(r) {
+function passes(r, anyLang) {
   const f = S.filters;
+  if (!anyLang && !fitsLang(f, r)) return false;
   if (S.ratings[r.key] || S.dismissed[r.key] || S.watchlist[r.key] || (S.seen && S.seen[r.key])) return false;
   if (avoided(PM, r)) return false;
   if (f.media !== 'all' && r.media !== f.media) return false;
@@ -562,7 +568,7 @@ function mmr(items, scoreOf, n, seed = []) {
 }
 // QUEUE[0] is the card on screen, QUEUE[1] the one waiting behind it. Re-ranking never moves those two.
 let QUEUE = [], HELD = 0, SHOWLOW = false;
-const narrowed = () => { const f = S.filters; return f.media !== 'all' || f.mood !== 'any' || f.runtime !== 'any' || f.fresh; };
+const narrowed = () => { const f = S.filters; return f.media !== 'all' || f.mood !== 'any' || f.runtime !== 'any' || f.fresh || !!(f.langs && f.langs.length); };
 function rank() {
   if (!PM) { QUEUE = []; HELD = 0; return; }
   const pinned = QUEUE.slice(0, 2).filter(c => passes(c.r)), pk = new Set(pinned.map(c => c.r.key));
@@ -615,18 +621,30 @@ const snap = r => ({ title: r.title, media: r.media, year: r.year, poster: r.pos
 const posterImg = (r, size = 'w500', cls = 'p') => r.poster ? `<img class="${cls}" src="${IMG}${size}${esc(r.poster)}" alt="" loading="lazy" decoding="async">` : '';
 const preloaded = new Set();
 function preload(path, size = 'w780') { const u = IMG + size + path; if (!preloaded.has(u)) { preloaded.add(u); new Image().src = u; } }
-// The language a title was made in, when that is not English: "Korean". TMDB has a few codes of its own (cn = Cantonese, xx = none).
+// A title not made in English gets a small sticker with its language next to its name on every screen ("KOREAN").
+// The language is TMDB's original language; TMDB has a few codes of its own (cn = Cantonese, xx = no language).
 const LANG_FIX = { cn: 'Cantonese', xx: '', zxx: '', und: '' };
 let langNames = null;
-function langOf(r) {
-  const l = r && r.lang; if (!l || l === 'en') return '';
+function langName(l) {
+  if (!l) return '';
   if (l in LANG_FIX) return LANG_FIX[l];
-  try { langNames = langNames || new Intl.DisplayNames(['en'], { type: 'language' }); const n = langNames.of(l); return n && n !== l ? n : ''; } catch (e) { return ''; }
+  try { langNames = langNames || new Intl.DisplayNames(['en'], { type: 'language' }); const n = langNames.of(l); return n && n !== l ? n.replace(/\s*\(.*\)$/, '') : ''; } catch (e) { return ''; }
+}
+const langKey = r => (r && r.lang) || 'xx';
+const langLabel = l => langName(l) || (LANG_FIX[l] === '' ? 'No language' : 'Other');
+const langTag = l => !l || l === 'en' || LANG_FIX[l] === '' ? '' : `<span class="lang">${esc(langLabel(l))}</span>`;
+const langOf = r => r ? langTag(r.lang) : '';
+const named = (title, tag) => esc(title) + (tag ? ' ' + tag : '');   // a title followed by its sticker, in running text
+// The Language filter: several can be picked at once; none picked means any language.
+const fitsLang = (f, r) => !(f.langs && f.langs.length) || f.langs.includes(langKey(r));
+function langCounts(recs, f) {   // [[code, label, how many]], most common first; a picked language stays listed even at 0
+  const by = new Map(); for (const r of recs) if (r) by.set(langKey(r), (by.get(langKey(r)) || 0) + 1);
+  for (const l of f.langs || []) if (!by.has(l)) by.set(l, 0);
+  return [...by].map(([l, n]) => [l, langLabel(l), n]).sort((a, b) => b[2] - a[2] || a[1].localeCompare(b[1]));
 }
 function tagsFor(r) {
-  const t = [], mine = onMine(r), lang = langOf(r);
+  const t = [], mine = onMine(r);
   if (mine.length) t.push(`<span class="badge mine">${esc(mine[0].name)}</span>`);
-  if (lang) t.push(`<span class="badge">In ${esc(lang)}</span>`);
   if (r.vote_count) t.push(`<span class="badge">TMDB ${r.vote_avg.toFixed(1)}</span>`);
   if (THEATERS.has(r.key) && (r.theat === undefined || (r.theat && daysAgo(r.theat) <= 75))) t.push('<span class="badge">In theaters</span>');   // needs a US theatrical date in the last 75 days
   if (SOON.has(r.key)) t.push('<span class="badge">Coming soon</span>');
@@ -645,6 +663,7 @@ function renderFilters() {
     <select class="chip" id="fMedia" aria-label="Type"><option value="all">Movies & TV</option><option value="movie">Movies</option><option value="tv">TV</option></select>
     <select class="chip" id="fMood" aria-label="Mood">${Object.entries(MOODS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
     <select class="chip" id="fRun" aria-label="Length">${Object.entries(RUNTIMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+    <button class="chip" id="fLang" aria-pressed="${!!(f.langs && f.langs.length)}">${f.langs && f.langs.length ? (f.langs.length === 1 ? esc(langLabel(f.langs[0])) : f.langs.length + ' languages') : 'Language'}</button>
     <button class="chip" id="fView" aria-pressed="${S.view === 'list'}">Ranked list</button>`;
   $('fMedia').value = f.media; $('fMood').value = f.mood; $('fRun').value = f.runtime;
   const changed = () => { save(); rank(); renderForYou(); };
@@ -653,9 +672,10 @@ function renderFilters() {
   $('fMood').onchange = e => { f.mood = e.target.value; changed(); };
   $('fRun').onchange = e => { f.runtime = e.target.value; changed(); };
   $('fView').onclick = () => { S.view = S.view === 'list' ? 'cards' : 'list'; save(); renderForYou(); };
+  $('fLang').onclick = () => filterSheet();
 }
-const FILTER0 = { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false };
-const paintFltBtn = () => { const f = S.filters, n = [f.fresh, f.media !== 'all', f.mood !== 'any', f.runtime !== 'any'].filter(Boolean).length; $('fltN').textContent = n; $('fltN').classList.toggle('hide', !n); };
+const FILTER0 = { services: true, media: 'all', mood: 'any', runtime: 'any', fresh: false, langs: [] };
+const paintFltBtn = () => { const f = S.filters, n = [f.fresh, f.media !== 'all', f.mood !== 'any', f.runtime !== 'any', !!(f.langs && f.langs.length)].filter(Boolean).length; $('fltN').textContent = n; $('fltN').classList.toggle('hide', !n); };
 // o: { f: the filter object to edit, def: its defaults, apply: what to redraw, done: label of the close button, title,
 //      genres: () => [[genre, count]] for a Genre group }. With no o it edits the For you filters.
 // Groups appear for the keys f has: sort, services + fresh (Show), media (Type), then Genre, Mood and Length.
@@ -664,20 +684,25 @@ function filterSheet(o = {}) {
   const f = o.f || S.filters, def = o.def || FILTER0, apply = o.apply || (() => { save(); rank(); renderForYou(); });
   const opt = (k, v, l) => `<button class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${f[k] === v}">${l}</button>`;
   const tog = (k, l) => `<button class="chip" data-f="${k}" aria-pressed="${!!f[k]}">${l}</button>`;
+  const langs = o.langs || (() => langCounts(POOL.filter(r => passes(r, true)), f));   // For you: what is waiting, whatever its language
   const grp = (title, html) => `<div class="field"><span>${title}</span><div class="chips" style="flex-wrap:wrap;padding-bottom:0">${html}</div></div>`;
   const draw = () => {
-    const el = $('sheetIn'), top = el.scrollTop;
+    const el = $('sheetIn'), top = el.scrollTop, picked = f.langs || [];
     el.className = 'in det';
     el.innerHTML = `<div class="pad" style="padding-bottom:4px"><h2>${o.title || 'Filters'}</h2>
       ${'sort' in f ? grp('Sort', SORTS.map(([k, l]) => opt('sort', k, l)).join('')) : ''}
       ${'services' in f ? grp('Show', tog('services', 'My services') + tog('fresh', 'New')) : ''}
       ${'media' in f ? grp('Type', opt('media', 'all', 'Movies &amp; TV') + opt('media', 'movie', 'Movies') + opt('media', 'tv', 'TV')) : ''}
       ${o.genres ? grp('Genre', opt('genre', 'all', 'Any genre') + o.genres().map(([g, c]) => opt('genre', g, `${esc(g)} · ${c}`)).join('')) : ''}
+      ${grp('Language', `<button class="chip" data-l="" aria-pressed="${!picked.length}">Any language</button>` + langs().map(([l, name, c]) => `<button class="chip" data-l="${esc(l)}" aria-pressed="${picked.includes(l)}">${esc(name)} · ${c}</button>`).join(''))}
       ${grp('Mood', Object.entries(MOODS).map(([k, [l]]) => opt('mood', k, l)).join(''))}
       ${grp('Length', Object.entries(RUNTIMES).map(([k, l]) => opt('runtime', k, l)).join(''))}</div>
       <div class="fbar"><button class="btn ghost" id="fReset">Reset</button><button class="btn" id="fDone">${o.done || 'Show picks'}</button></div>`;
     el.scrollTop = top;
-    el.querySelectorAll('.chip').forEach(b => b.onclick = () => { if (b.dataset.f) f[b.dataset.f] = !f[b.dataset.f]; else f[b.dataset.k] = b.dataset.v; apply(); draw(); });
+    el.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+      if ('l' in b.dataset) { const l = b.dataset.l, cur = f.langs || []; f.langs = !l ? [] : cur.includes(l) ? cur.filter(x => x !== l) : [...cur, l]; }   // languages add up; Any language clears them
+      else if (b.dataset.f) f[b.dataset.f] = !f[b.dataset.f]; else f[b.dataset.k] = b.dataset.v;
+      apply(); draw(); });
     $('fReset').onclick = () => { Object.assign(f, def); apply(); draw(); };
     $('fDone').onclick = closeSheet;
   };
@@ -700,7 +725,7 @@ function drawList() {
   const w = $('rankwrap'), rows = QUEUE.slice(0, 40);
   if (!rows.length && PM && HELD && !SHOWLOW) { w.innerHTML = `<div class="empty">You're caught up. The strong matches are done; more arrive as new titles come out.</div><div class="row2"><button class="btn ghost" id="lowBtn2">Show ${HELD} weaker match${HELD === 1 ? '' : 'es'}</button></div>`; $('lowBtn2').onclick = () => { SHOWLOW = true; rank(); paintForYou(); }; return; }
   if (!rows.length) { w.innerHTML = `<div class="empty">${PM ? 'Nothing left with these filters. Try turning one off.' : 'Rate a few titles first.'}</div>`; return; }
-  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('');
+  w.innerHTML = rows.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${named(c.r.title, langOf(c.r))}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(onMine(c.r).map(p => p.name).join(', ') || (THEATERS.has(c.r.key) ? 'In theaters' : 'Rent or buy'))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('');
   w.querySelectorAll('.rrow').forEach(b => b.onclick = () => { const c = QUEUE.find(c => c.r.key === b.dataset.k); if (c) { logShown(c); openDetail(c.r, c); } });
   rows.forEach(logShown);
 }
@@ -745,7 +770,7 @@ function makeCard(c) {
       <div class="match">${c.pred.toFixed(1)}<small>for you</small></div>
       <span class="stamp no">PASS</span><span class="stamp yes">MUST WATCH</span><span class="stamp seen">SEEN IT</span><span class="stamp maybe">MAYBE</span>
       <button class="tg" aria-pressed="${!!c.tog}">${c.tog ? '✓ Together' : '+ Together'}</button></div>
-    <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r), r))}</div><div class="tags">${tagsFor(r)}</div>
+    <div class="info"><div class="ttl"><h2>${esc(r.title)}</h2>${langOf(r)}</div><div class="sub">${esc(subline(r))}</div><div class="why">${esc(why(PM, vec(r), r))}</div><div class="tags">${tagsFor(r)}</div>
       <div class="dirs"><button data-a="no" aria-label="Pass, or swipe left"><i>←</i>Pass</button><button data-a="seen" aria-label="Seen it, or swipe up"><i>↑</i>Seen it</button><button data-a="maybe" aria-label="Maybe, or swipe down"><i>↓</i>Maybe</button><button data-a="yes" class="yes" aria-label="Must watch, or swipe right"><i>→</i>Must watch</button></div>
       ${S.log.filter(x => x.action).length < 5 ? '<div class="tip">Swipe or tap a direction · tap the poster for details</div>' : ''}</div>`;
   el.querySelectorAll('.dirs button').forEach(b => b.onclick = () => act(b.dataset.a, c));
@@ -827,7 +852,7 @@ function openDetail(r, c) {
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
   $('sheetIn').className = 'in det';
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button><button class="tg" id="dT"></button></div>
-   <div class="pad"><h2>${esc(r.title)}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}${langOf(r) ? ' · In ' + esc(langOf(r)) : ''}</div>
+   <div class="pad"><h2>${named(r.title, langOf(r))}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
    ${stats ? `<div class="stats">${stats}</div>` : ''}
    ${pred && !mine ? `<p class="muted">${esc(why(PM, vec(r), r))}</p>` : ''}
    <div id="dTr" data-k="${esc(k)}"></div>
@@ -885,7 +910,7 @@ function openDetail(r, c) {
 }
 function rateSheet(r, after, opts = {}) {
   const cur = S.ratings[r.key], quick = !!opts.onRated, shownAt = performance.now();
-  $('sheetIn').className = 'in'; $('sheetIn').innerHTML = `<div class="pad"><h2>${esc(r.title)}</h2><div class="muted">${esc(subline(r))}</div>
+  $('sheetIn').className = 'in'; $('sheetIn').innerHTML = `<div class="pad"><h2>${named(r.title, langOf(r))}</h2><div class="muted">${esc(subline(r))}</div>
     ${r.media === 'tv' && !quick ? `<div class="row2"><label class="field" style="flex:1;margin:0"><span>Still watching? Season</span><input id="pS" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.s : '')}"></label><label class="field" style="flex:1;margin:0"><span>Episode</span><input id="pE" inputmode="numeric" value="${esc(cur && cur.progress ? cur.progress.e : '')}"></label></div>` : ''}
     <p style="font-weight:600;margin-top:16px">How much did you like it?</p>
     <div class="nums">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-n="${n}" class="${cur && cur.score === n ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -915,7 +940,7 @@ const retrain = markDirty;
 function refresh() { ({ foryou: paintForYou, watchlist: renderWatchlist, together: renderTogether, library: renderLibrary, rate: drawOnb })[VIEW]?.(); }
 
 /* ---------- Watchlist / Watched / Together ---------- */
-function tile(k, x, extra = '', badge = '') { return `<button class="tile" data-k="${esc(k)}">${badge ? `<span class="rb">${esc(badge)}</span>` : ''}${x.poster ? `<img src="${IMG}w342${esc(x.poster)}" alt="" loading="lazy">` : `<div class="ph">${esc(x.title)}</div>`}<span class="b"><b>${esc(x.title)}</b><span class="s">${esc([x.year, x.media === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · '))}</span>${extra}</span></button>`; }
+function tile(k, x, extra = '', badge = '') { return `<button class="tile" data-k="${esc(k)}">${badge ? `<span class="rb">${esc(badge)}</span>` : ''}${x.poster ? `<img src="${IMG}w342${esc(x.poster)}" alt="" loading="lazy">` : `<div class="ph">${esc(x.title)}</div>`}<span class="b"><b>${named(x.title, langOf(mem.get(k)))}</b><span class="s">${esc([x.year, x.media === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · '))}</span>${extra}</span></button>`; }
 async function openKey(k) { const r = await detail(k); if (r) openDetail(r); else toast('Could not load that title.'); }
 function bindTiles(root) { root.querySelectorAll('.tile').forEach(b => b.onclick = () => openKey(b.dataset.k)); }
 // Genres: TV and movies name a few differently on TMDB, so fold them into one set
@@ -924,9 +949,9 @@ const genresOf = r => r ? [...new Set(r.genres.flatMap(g => GENRE_MAP[g] || [g])
 // Watchlist and Watched narrow the same way: a Filters chip (genre, mood, length and more, in the filter sheet)
 // and two quick chips, Movies and TV, that are tapped on and tapped again to turn off.
 const inType = (o, t) => t === 'all' || (o.x.media || o.k.split('-')[0]) === t;
-const fActive = (f, def) => Object.keys(def).filter(k => k !== 'sort' && f[k] !== def[k]).length;
-const fPass = (f, r) => { if (!(f.services || f.fresh || f.genre !== 'all' || f.mood !== 'any' || f.runtime !== 'any')) return true;
-  return !!r && (!f.services || onMine(r).length > 0) && (!f.fresh || daysAgo(r.date) <= 120) && (f.genre === 'all' || genresOf(r).includes(f.genre)) && MOODS[f.mood][1](r) && fitsLength(r, f.runtime); };
+const fActive = (f, def) => Object.keys(def).filter(k => k !== 'sort' && (k === 'langs' ? (f.langs || []).length : f[k] !== def[k])).length;
+const fPass = (f, r) => { if (!(f.services || f.fresh || f.genre !== 'all' || f.mood !== 'any' || f.runtime !== 'any' || (f.langs && f.langs.length))) return true;
+  return !!r && (!f.services || onMine(r).length > 0) && (!f.fresh || daysAgo(r.date) <= 120) && (f.genre === 'all' || genresOf(r).includes(f.genre)) && MOODS[f.mood][1](r) && fitsLength(r, f.runtime) && fitsLang(f, r); };
 // genres among these rows with how many titles each would show, given the other filters; the chosen one stays listed even at 0
 function genreCounts(rows, f) {
   const n = new Map(), rest = { ...f, genre: 'all' };
@@ -937,8 +962,8 @@ function genreCounts(rows, f) {
 const narrowRow = (id, label, n, rows, cur) => `<div class="chips" role="group" aria-label="Narrow this list"><button class="chip" id="${id}" aria-pressed="${n > 0}">${label}${n ? ' · ' + n : ''}</button>${[['movie', 'Movies'], ['tv', 'TV']].map(([k, l]) => `<button class="chip" data-t="${k}" aria-pressed="${cur === k}">${l} · ${rows.filter(o => inType(o, k)).length}</button>`).join('')}</div>`;
 const bindType = (v, cur, set) => v.querySelectorAll('.chips [data-t]').forEach(b => b.onclick = () => set(cur === b.dataset.t ? 'all' : b.dataset.t));
 // Filters start off and are kept until the app is closed. WLL: which part of the Watchlist is showing (all, must or maybe).
-const WLF0 = { services: false, fresh: false, genre: 'all', mood: 'any', runtime: 'any' }, WLF = { ...WLF0 };
-const LIBF0 = { sort: 'high', genre: 'all', mood: 'any', runtime: 'any' }, LIBF = { ...LIBF0 };
+const WLF0 = { services: false, fresh: false, genre: 'all', mood: 'any', runtime: 'any', langs: [] }, WLF = { ...WLF0 };
+const LIBF0 = { sort: 'high', genre: 'all', mood: 'any', runtime: 'any', langs: [] }, LIBF = { ...LIBF0 };
 let WLL = 'all', WLT = 'all', LIBT = 'all', WLROWS = [], LIBROWS = [];
 async function renderWatchlist() {
   const v = $('v-watchlist'), ks = Object.keys(S.watchlist);
@@ -959,7 +984,7 @@ async function renderWatchlist() {
   const plain = !nF && WLT === 'all';   // an empty Must watch or Maybe, rather than filters hiding everything
   v.innerHTML = `${seg}${narrowRow('wlFlt', 'Filters', nF, lev, WLT)}${rows.length ? sect('Must watch', rows.filter(o => o.x.level !== 'maybe')) + sect('Maybe', rows.filter(o => o.x.level === 'maybe')) : plain ? `<div class="empty">${WLL === 'maybe' ? 'No maybes yet. Swipe down on a suggestion to save one.' : 'No must watches yet. Swipe right on a suggestion to save one.'}</div>` : '<div class="empty">Nothing here matches these filters.</div><div class="row2"><button class="btn ghost" id="wlClear">Clear filters</button></div>'}`;
   v.querySelectorAll('.seg [data-l]').forEach(b => b.onclick = () => { WLL = b.dataset.l; renderWatchlist(); });
-  $('wlFlt').onclick = () => filterSheet({ f: WLF, def: WLF0, apply: renderWatchlist, done: 'Show my list', genres: () => genreCounts(WLROWS.filter(o => inLevel(o) && inType(o, WLT)), WLF) });
+  $('wlFlt').onclick = () => filterSheet({ f: WLF, def: WLF0, apply: renderWatchlist, done: 'Show my list', genres: () => genreCounts(WLROWS.filter(o => inLevel(o) && inType(o, WLT)), WLF), langs: () => langCounts(WLROWS.filter(o => inLevel(o) && inType(o, WLT) && fPass({ ...WLF, langs: [] }, o.r)).map(o => o.r), WLF) });
   if ($('wlClear')) $('wlClear').onclick = () => { Object.assign(WLF, WLF0); WLT = 'all'; renderWatchlist(); };
   bindTiles(v); bindType(v, WLT, t => { WLT = t; renderWatchlist(); });
 }
@@ -1025,7 +1050,7 @@ async function renderTogether() {
     .sort((x, y) => y.fit - x.fit);
   const top = mmr(cands, c => c.fit, 25);
   const who = (n, p, seen) => seen ? `${n} has seen it (rated ${seen})` : `${n} ${p.toFixed(1)}`;
-  $('joint').innerHTML = top.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(c.r.title)}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(who(myName, c.a, c.sa))} · ${esc(who(herName, c.b, c.sb))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('') || '<div class="empty">No joint picks yet.</div>';
+  $('joint').innerHTML = top.map((c, i) => `<button class="rrow" data-k="${esc(c.r.key)}"><span class="n">${i + 1}</span>${c.r.poster ? `<img src="${IMG}w185${esc(c.r.poster)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${named(c.r.title, langOf(c.r))}</b><span class="s">${esc(subline(c.r))}</span><span class="s">${esc(who(myName, c.a, c.sa))} · ${esc(who(herName, c.b, c.sb))}</span></span><span class="sc">${c.pred.toFixed(1)}</span></button>`).join('') || '<div class="empty">No joint picks yet.</div>';
   $('joint').querySelectorAll('.rrow').forEach(b => b.onclick = () => openKey(b.dataset.k));
 }
 async function renderLibrary() {
@@ -1043,7 +1068,7 @@ async function renderLibrary() {
   v.innerHTML = `${narrowRow('libFlt', 'Sort &amp; filter', nF, all, LIBT)}
     ${!rows.length ? '<div class="empty">Nothing here matches these filters.</div><div class="row2"><button class="btn ghost" id="libClear">Clear filters</button></div>' : `${wip.length ? `<div class="sec" style="margin-top:8px"><h2>In progress</h2></div><div class="grid">${wip.map(o => tile(o.k, o.x, `<span class="s">On S${esc(o.x.progress.s || '?')} E${esc(o.x.progress.e || '?')}</span>`, o.x.score)).join('')}</div><div class="sec"><h2>Rated</h2></div>` : ''}
     <div class="grid">${rows.map(o => tile(o.k, o.x, '', o.x.score)).join('')}</div>`}`;
-  $('libFlt').onclick = () => filterSheet({ f: LIBF, def: LIBF0, apply: renderLibrary, done: 'Show titles', title: 'Sort &amp; filter', genres: () => genreCounts(LIBROWS.filter(o => inType(o, LIBT)), LIBF) });
+  $('libFlt').onclick = () => filterSheet({ f: LIBF, def: LIBF0, apply: renderLibrary, done: 'Show titles', title: 'Sort &amp; filter', genres: () => genreCounts(LIBROWS.filter(o => inType(o, LIBT)), LIBF), langs: () => langCounts(LIBROWS.filter(o => inType(o, LIBT) && fPass({ ...LIBF, langs: [] }, o.r)).map(o => o.r), LIBF) });
   if ($('libClear')) $('libClear').onclick = () => { Object.assign(LIBF, LIBF0); LIBT = 'all'; renderLibrary(); };
   bindTiles(v); bindType(v, LIBT, t => { LIBT = t; renderLibrary(); });
 }
@@ -1076,7 +1101,7 @@ async function renderRate() {
   drawOnb();
 }
 const titleRow = h => { const k = h.media_type + '-' + h.id, r = S.ratings[k], w = S.watchlist[k];
-  return `<button class="rrow" data-k="${k}"><span class="n"></span>${h.poster_path ? `<img src="${IMG}w185${esc(h.poster_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${esc(h.title || h.name)}</b><span class="s">${esc([((h.release_date || h.first_air_date || '').slice(0, 4)), h.media_type === 'tv' ? 'Series' : 'Movie', h.character ? 'as ' + h.character : h.job || ''].filter(Boolean).join(' · '))}</span>${w ? `<span class="s">${w.level === 'maybe' ? 'On your list: maybe' : 'On your list: must watch'}</span>` : ''}</span><span class="sc">${r && r.score ? r.score : ''}</span></button>`; };
+  return `<button class="rrow" data-k="${k}"><span class="n"></span>${h.poster_path ? `<img src="${IMG}w185${esc(h.poster_path)}" alt="" loading="lazy">` : '<span class="ph"></span>'}<span><b>${named(h.title || h.name, langTag(h.original_language))}</b><span class="s">${esc([((h.release_date || h.first_air_date || '').slice(0, 4)), h.media_type === 'tv' ? 'Series' : 'Movie', h.character ? 'as ' + h.character : h.job || ''].filter(Boolean).join(' · '))}</span>${w ? `<span class="s">${w.level === 'maybe' ? 'On your list: maybe' : 'On your list: must watch'}</span>` : ''}</span><span class="sc">${r && r.score ? r.score : ''}</span></button>`; };
 const bindTitleRows = el => el.querySelectorAll('.rrow[data-k]').forEach(b => b.onclick = async () => { const r = await detail(b.dataset.k); if (r) openDetail(r); });   // detail sheet: Must watch, Maybe, Together, or I've seen it
 let searchSeq = 0;
 async function search(q) {
@@ -1133,7 +1158,7 @@ function drawOnb() {
   if (onbCur && onbCur.key === t.key && oc.dataset.k === t.key) return;
   onbCur = t; onbShownAt = performance.now(); oc.dataset.k = t.key;
   oc.innerHTML = `<div class="art">${r.poster ? `<img src="${IMG}w500${esc(r.poster)}" alt="" decoding="async" draggable="false">` : `<div class="noimg">${esc(r.title)}</div>`}</div>
-    <div class="info"><h2>${esc(r.title)}</h2><div class="sub">${esc(subline(r))}</div>${t.hint ? `<div class="why">${esc(t.hint)}</div>` : ''}</div>`;
+    <div class="info"><div class="ttl"><h2>${esc(r.title)}</h2>${langOf(r)}</div><div class="sub">${esc(subline(r))}</div>${t.hint ? `<div class="why">${esc(t.hint)}</div>` : ''}</div>`;
 }
 const norm = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const SEASON = /^(season \d+|s\d+|collection \d+|limited series|part \w+|volume \d+|chapter \d+)$/i;
