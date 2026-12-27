@@ -218,8 +218,9 @@ details.codes>summary::-webkit-details-marker{display:none}
 .sheet .in.det{padding-bottom:0}
 .sheet .hero .tg{bottom:12px}
 .sheet .hero.playing .tg{bottom:auto;top:12px}
-.dbar{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:10px 14px calc(12px + var(--safe-b));background:var(--bg2);border-top:1px solid var(--line)}
-.dbar button{flex:1 1 0;min-height:54px;padding:0 4px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;line-height:1.2;transition:transform .08s}
+.dwrap{position:sticky;bottom:0;z-index:2;padding:0 8px calc(8px + var(--safe-b));background:linear-gradient(transparent 30%,var(--bg) 92%);pointer-events:none}
+.dbar{display:flex;gap:6px;padding:6px;border:1px solid var(--glb);border-radius:22px;background:var(--bar);box-shadow:inset 0 1px 0 var(--glh),0 16px 40px rgba(0,0,0,.3);pointer-events:auto}
+.dbar button{flex:1 1 0;min-height:54px;padding:0 4px;border-radius:16px;border:1px solid var(--glb);background:var(--gl);box-shadow:inset 0 1px 0 var(--glh);font-size:13px;font-weight:600;line-height:1.2;transition:transform .08s}
 .dbar button:last-child{flex-grow:1.35}
 .dbar button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .dbar button:active{transform:scale(.94)}
@@ -233,6 +234,20 @@ details.codes>summary::-webkit-details-marker{display:none}
 .stat b+span{margin-top:2px;color:var(--ink);font-weight:600}
 .stat.you b{color:var(--acc2)}
 html[data-theme=rose] .stat.you b{color:var(--acc)}
+/* Detail page: ambient light from the artwork behind the page, and glass panels over it */
+html[data-theme=midnight] .sheet .in.det{--gl:rgba(255,255,255,.1);--glb:rgba(255,255,255,.18);--glh:rgba(255,255,255,.2);--bar:rgba(11,20,38,.5);--smoke:rgba(11,20,38,.4);--mute:#c9d1e2;--ambo:.45}
+html[data-theme=rose] .sheet .in.det{--gl:rgba(255,255,255,.5);--glb:rgba(255,255,255,.85);--glh:rgba(255,255,255,.9);--bar:rgba(255,248,244,.62);--smoke:rgba(59,42,42,.4);--mute:#6a5650;--ambo:.5}
+.sheet .in.det{isolation:isolate}
+.amb{position:sticky;bottom:0;height:0;z-index:-1;pointer-events:none}
+.amb div{position:absolute;left:0;right:0;bottom:0;height:92vh;overflow:hidden}
+.amb img{position:absolute;left:-15%;top:-8%;width:130%;height:116%;object-fit:cover;filter:blur(56px) saturate(125%);opacity:var(--ambo)}
+.amb div::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 50%,transparent) 42%,color-mix(in srgb,var(--bg) 80%,transparent))}
+.det .stat,.det .hero .x,.det .hero .tg:not([aria-pressed=true]),.dbar{-webkit-backdrop-filter:blur(18px) saturate(125%);backdrop-filter:blur(18px) saturate(125%)}
+.det .stat,.det .prov{background:var(--gl);border-color:var(--glb);box-shadow:inset 0 1px 0 var(--glh)}
+.det .prov.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.det .hero .x,.det .hero .tg:not([aria-pressed=true]){background:var(--smoke);border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.dbar{background:var(--bg2)}.det .stat{background:var(--card)}}
+@media (prefers-reduced-transparency:reduce){.amb{display:none}.dbar{background:var(--bg2)}.det .stat,.det .prov{background:var(--card)}}
 </style>
 <div id="sheet" class="sheet hide" role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
 
@@ -850,6 +865,7 @@ function openDetail(r, c) {
     mine ? `<div class="stat you"><b>${mine}<small>/10</small></b><span>Your rating</span></div>` : pred ? `<div class="stat you"><b>${pred.toFixed(1)}</b><span>Predicted for you</span></div>` : ''].join('');
   const where = r.stream.length ? provHtml(r.stream) : '<span class="muted">Not streaming on a subscription right now.</span>';
   const rb = [...r.rent, ...r.buy].filter((p, i, a) => a.findIndex(x => x.id === p.id) === i);
+  const amb = r.backdrop ? 'w780' + esc(r.backdrop) : r.poster ? 'w500' + esc(r.poster) : '';   // the picture already on the page, blurred, lights the sheet
   $('sheetIn').className = 'in det';
   $('sheetIn').innerHTML = `<div class="hero">${r.backdrop ? `<img src="${IMG}w780${esc(r.backdrop)}" alt="">` : posterImg(r, 'w500', '')}<button class="x" id="sx" aria-label="Close">✕</button><button class="tg" id="dT"></button></div>
    <div class="pad"><h2>${named(r.title, langOf(r))}</h2><div class="muted" style="margin-top:6px">${esc(subline(r))}${r.cert ? ' · ' + esc(r.cert) : ''}</div>
@@ -862,8 +878,8 @@ function openDetail(r, c) {
    <h3 style="font-size:22px;margin-top:18px">Where to watch</h3><div class="provs">${where}</div>
    ${rb.length ? `<div class="muted" style="margin-top:10px;font-size:14px">Rent or buy: ${esc(rb.slice(0, 5).map(p => p.name).join(', '))}</div>` : ''}
    ${r.link ? `<p style="font-size:14px"><a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:inherit">See all options</a> <span class="muted">· data by JustWatch</span></p>` : ''}
-   </div><div class="dbar" id="dBar"></div>`;
-  $('sheet').classList.remove('hide');
+   </div><div class="dwrap"><div class="dbar" id="dBar"></div></div>${amb ? `<div class="amb" aria-hidden="true"><div><img src="${IMG}${amb}" alt=""></div></div>` : ''}`;
+  $('sheet').classList.remove('hide'); $('sheetIn').scrollTop = 0;   // a sheet closed while scrolled down would otherwise reopen there
   const onDeck = !!c && isTop(c) && VIEW === 'foryou' && !listMode();
   const togOn = () => onDeck ? !!c.tog : !!S.together[k];
   const paintTog = () => { $('dT').setAttribute('aria-pressed', togOn()); $('dT').textContent = togOn() ? '✓ Together' : '+ Together'; };
